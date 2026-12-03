@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Modora 设置</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Modora</h1>
+      <p>Browser LLM Runtime — 为授权网页提供 <code>window.llm</code></p>
+    </header>
+
+    <section>
+      <h2>Provider 与 Model</h2>
+      <form id="provider-form">
+        <input id="provider-id" placeholder="Provider ID" required>
+        <input id="provider-name" placeholder="显示名称" required>
+        <select id="api-type">
+          <option value="chat-completions">OpenAI Chat Completions</option>
+          <option value="anthropic-messages">Anthropic Messages</option>
+        </select>
+        <input id="api-key" type="password" placeholder="API Key" autocomplete="off">
+        <button type="submit">添加 Provider</button>
+      </form>
+      <form id="model-form">
+        <select id="model-provider" required>
+          <option value="">选择 Provider</option>
+        </select>
+        <input id="model-id" placeholder="Model ID" required>
+        <input id="model-name" placeholder="Model 名称" required>
+        <input id="model-url" placeholder="Endpoint Base URL，例如 https://api.deepseek.com/v1" required>
+        <label class="check"><input id="model-tools" type="checkbox"> toolCalling</label>
+        <label class="check"><input id="model-vision" type="checkbox"> vision</label>
+        <button type="submit">添加 Model</button>
+      </form>
+      <div id="providers"></div>
+      <p class="hint">添加 Model 时会请求对应 Endpoint 的 Host Permission。API Key 只保存在扩展存储中，不会暴露给网页。</p>
+    </section>
+
+    <section>
+      <h2>Model Slots</h2>
+      <div id="slots"></div>
+    </section>
+
+    <section>
+      <h2>网站授权</h2>
+      <form id="origin-form">
+        <input id="origin" placeholder="https://example.com" required>
+        <button type="submit">授权 Origin</button>
+      </form>
+      <ul id="origins"></ul>
+      <p class="hint">授权某个 Origin 后，该站点页面中的脚本都可以调用 <code>window.llm</code>。</p>
+    </section>
+
+    <p id="status" role="status"></p>
+  </main>
+  <script src="index.js"></script>
+</body>
+</html>

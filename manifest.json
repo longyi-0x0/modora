@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Modora — Browser LLM Runtime",
+  "version": "0.1.0",
+  "description": "为获得授权的网页提供统一的浏览器 LLM API（window.llm）。",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "unlimitedStorage"],
+  "optional_host_permissions": ["*://*/*"],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "options_page": "options/index.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/bridge.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["injection/main-world.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "action": {
+    "default_title": "Modora 设置"
+  }
+}
