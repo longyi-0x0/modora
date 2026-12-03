@@ -46,7 +46,7 @@ npm run package
 3. 配置 `default / low / medium / high / xhigh`
 4. 授权目标网页 Origin
 
-网页示例见 [`examples/`](./examples/README.md)，AI 用法见 [`skills/modora-usage/SKILL.md`](./skills/modora-usage/SKILL.md)。
+网页示例见 [`examples/basic-chat.html`](./examples/basic-chat.html)，AI 用法见 [`skills/modora-usage/SKILL.md`](./skills/modora-usage/SKILL.md)。
 
 ## 发布
 
