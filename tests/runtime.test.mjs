@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { resolve } from "node:path";
+
+const src = (...parts) => resolve("src", ...parts);
 
 function load(path) {
   const context = {
@@ -15,7 +18,7 @@ function load(path) {
 }
 
 test("resolveModel supports default slot and direct reference", () => {
-  const { ModoraRuntime } = load("runtime/model-resolver.js");
+  const { ModoraRuntime } = load(src("runtime", "model-resolver.js"));
   const config = {
     providers: [
       {
@@ -55,7 +58,7 @@ test("resolveModel supports default slot and direct reference", () => {
 });
 
 test("publicProviders hides secrets and endpoints", () => {
-  const { ModoraRuntime } = load("runtime/model-resolver.js");
+  const { ModoraRuntime } = load(src("runtime", "model-resolver.js"));
   const listed = ModoraRuntime.publicProviders({
     providers: [
       {
@@ -103,7 +106,7 @@ test("publicProviders hides secrets and endpoints", () => {
 });
 
 test("openai adapter normalizes tool calls", () => {
-  const { ModoraOpenAI } = load("adapters/openai-chat-completions.js");
+  const { ModoraOpenAI } = load(src("adapters", "openai-chat-completions.js"));
   const response = ModoraOpenAI.normalizeOpenAi({
     id: "chatcmpl-1",
     choices: [
@@ -136,7 +139,7 @@ test("openai adapter normalizes tool calls", () => {
 });
 
 test("anthropic adapter maps system and tool results", () => {
-  const { ModoraAnthropic } = load("adapters/anthropic-messages.js");
+  const { ModoraAnthropic } = load(src("adapters", "anthropic-messages.js"));
   const payload = ModoraAnthropic.anthropicPayload(
     {
       messages: [

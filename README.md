@@ -2,6 +2,26 @@
 
 Chrome Manifest V3 扩展：为用户授权的网页提供统一的 `window.llm` API。网页负责 Agent 与业务；扩展负责模型资源、凭据、路由和调用。
 
+## 目录结构
+
+```text
+modora/
+├── src/                 # 扩展业务代码（可直接作为未打包扩展加载）
+│   ├── manifest.json
+│   ├── background/
+│   ├── content/
+│   ├── injection/
+│   ├── runtime/
+│   ├── adapters/
+│   ├── storage/
+│   └── options/
+├── examples/            # 网页侧调用示例
+├── skills/              # 给 AI 的使用说明
+├── docs/                # 设计书
+├── scripts/             # 打包脚本
+└── tests/
+```
+
 ## 能力
 
 - `llm.chat(options)` — 完整响应
@@ -17,7 +37,7 @@ npm test
 npm run package
 ```
 
-在 Chrome 打开 `chrome://extensions` → 开发者模式 →「加载已解压的扩展程序」→ 选择 `dist/modora`。
+在 Chrome 打开 `chrome://extensions` → 开发者模式 →「加载已解压的扩展程序」→ 选择 `src` 或 `dist/modora`。
 
 然后在扩展设置页：
 
@@ -26,17 +46,15 @@ npm run package
 3. 配置 `default / low / medium / high / xhigh`
 4. 授权目标网页 Origin
 
-网页侧用法见 [`skills/modora-usage/SKILL.md`](./skills/modora-usage/SKILL.md)。
+网页示例见 [`examples/`](./examples/README.md)，AI 用法见 [`skills/modora-usage/SKILL.md`](./skills/modora-usage/SKILL.md)。
 
 ## 发布
 
 推送形如 `v0.1.0` 的 tag 会触发 [`.github/workflows/release.yml`](./.github/workflows/release.yml)：
 
 1. 运行测试
-2. 打包扩展
+2. 打包扩展（从 `src/` 复制到 `dist/modora`）
 3. 创建 GitHub Release，并附带 `modora-vX.Y.Z.zip`
-
-也可在 Actions 中手动 `workflow_dispatch`。
 
 ## 设计书
 
