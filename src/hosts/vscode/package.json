@@ -1,7 +1,7 @@
 {
   "name": "modora-vscode",
   "displayName": "Modora for VS Code",
-  "description": "Give authorized pages in VS Code's Integrated Browser access to Modora's window.llm API.",
+  "description": "Use VS Code language models and the local Codex CLI through Modora's window.llm API.",
   "publisher": "longyi-0x0",
   "version": "0.1.0",
   "engines": { "vscode": "^1.139.1" },
@@ -15,11 +15,23 @@
   "contributes": {
     "commands": [
       { "command": "modora.openBrowser", "title": "打开内置浏览器", "category": "Modora" },
-      { "command": "modora.configureModel", "title": "配置模型", "category": "Modora" },
-      { "command": "modora.assignSlot", "title": "分配模型档位", "category": "Modora" },
-      { "command": "modora.authorizeSite", "title": "授权网站", "category": "Modora" },
-      { "command": "modora.revokeSite", "title": "撤销网站授权", "category": "Modora" }
+      { "command": "modora.codex.authorizeSite", "title": "允许当前网页使用 Codex CLI", "category": "Modora" },
+      { "command": "modora.codex.revokeSite", "title": "撤销网页的 Codex CLI 权限", "category": "Modora" },
+      { "command": "modora.codex.selectExecutable", "title": "选择 Codex 可执行文件", "category": "Modora" },
+      { "command": "modora.codex.testConnection", "title": "测试 Codex CLI 连接", "category": "Modora" }
     ],
+    "configuration": {
+      "title": "Modora",
+      "properties": {
+        "modora.codex.models": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "application",
+          "description": "在 Codex CLI 默认模型之外，添加可由网页明确选择的模型 ID。"
+        }
+      }
+    },
     "chatSkills": [{ "path": "./skills/modora-usage/SKILL.md" }]
   }
 }

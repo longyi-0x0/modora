@@ -1,3 +1,5 @@
+import { pageScope } from "./site-scope.js";
+
 const world = "modora-extension";
 const binding = "modoraSendRequest";
 const requestTypes = new Set(["list", "chat", "stream"]);
@@ -29,10 +31,15 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
 
   function dispose() {
     closed = true;
-    contexts.clear();
+    clearContexts();
     for (const finish of pending.values()) finish(new Error("内置浏览器连接已关闭。"));
     messages.dispose();
     stopped.dispose();
+  }
+
+  function clearContexts() {
+    for (const context of contexts.values()) context.controller.abort();
+    contexts.clear();
   }
 
   const messages = session.onDidReceiveMessage((message) => {
@@ -49,14 +56,18 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
     switch (method) {
       case "Runtime.executionContextCreated": {
         const { context } = params;
-        if (context.name === world && context.uniqueId) contexts.set(context.id, context.uniqueId);
+        if (context.name === world && context.uniqueId) {
+          contexts.get(context.id)?.controller.abort();
+          contexts.set(context.id, { uniqueContextId: context.uniqueId, controller: new AbortController() });
+        }
         break;
       }
       case "Runtime.executionContextDestroyed":
+        contexts.get(params.executionContextId)?.controller.abort();
         contexts.delete(params.executionContextId);
         break;
       case "Runtime.executionContextsCleared":
-        contexts.clear();
+        clearContexts();
         break;
       case "Runtime.bindingCalled":
         if (params.name === binding) void forward(params).catch(() => {});
@@ -66,21 +77,22 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
   const stopped = session.onDidClose(dispose);
 
   async function forward({ executionContextId, payload }) {
-    const uniqueContextId = contexts.get(executionContextId);
-    if (!uniqueContextId) return;
+    const context = contexts.get(executionContextId);
+    if (!context) return;
+    const { uniqueContextId, controller } = context;
     const request = JSON.parse(payload);
     if (!requestTypes.has(request?.type) || typeof request.requestId !== "string") return;
 
     const current = await send("Runtime.evaluate", {
-      expression: "window === top && /^https?:$/.test(location.protocol) ? location.origin : null",
+      expression: "window === top ? location.href : null",
       uniqueContextId, returnByValue: true
     });
-    const origin = current.result.value;
-    if (!origin || contexts.get(executionContextId) !== uniqueContextId) return;
+    const scope = pageScope(current.result.value);
+    if (!scope || contexts.get(executionContextId) !== context) return;
 
     let reply;
     try {
-      reply = { ok: true, response: await runtime.handleRequest(request, origin) };
+      reply = { ok: true, response: await runtime.handleRequest(request, scope, { signal: controller.signal }) };
     } catch (error) {
       reply = { ok: false, error: {
         code: error.code || "RUNTIME_UNAVAILABLE",
@@ -88,10 +100,11 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
         retryable: Boolean(error.retryable)
       } };
     }
-    if (contexts.get(executionContextId) !== uniqueContextId) return;
+    if (contexts.get(executionContextId) !== context) return;
     const result = { source: "modora", target: "modora-page", requestId: request.requestId, ...reply };
+    const targetOrigin = scope.startsWith("file:") ? "*" : scope;
     await send("Runtime.evaluate", {
-      expression: `window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify(result))}), ${JSON.stringify(origin)})`,
+      expression: `window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify(result))}), ${JSON.stringify(targetOrigin)})`,
       uniqueContextId
     });
   }
@@ -111,11 +124,12 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
     await send("Runtime.enable");
     await send("Runtime.addBinding", { name: binding, executionContextName: world });
     const bridge = await send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(${installBridge})(${JSON.stringify(binding)})`, worldName: world, runImmediately: true
+      source: `if ((${isSupportedPage})()) (${installBridge})(${JSON.stringify(binding)})`,
+      worldName: world, runImmediately: true
     });
     scripts.push(bridge.identifier);
     const shim = await send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `if (window === top && /^https?:$/.test(location.protocol)) {\n${pageSource}\n}`,
+      source: `if ((${isSupportedPage})()) {\n${pageSource}\n}`,
       runImmediately: true
     });
     scripts.push(shim.identifier);
@@ -134,11 +148,15 @@ export async function connectBrowserTab(tab, pageSource, runtime) {
 }
 
 function installBridge(name) {
-  if (window !== top || !/^https?:$/.test(location.protocol) || globalThis.modoraBridgeInstalled) return;
+  if (globalThis.modoraBridgeInstalled) return;
   globalThis.modoraBridgeInstalled = true;
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "modora-page") return;
     const { type, options, requestId } = event.data;
     globalThis[name]?.(JSON.stringify({ type, options, requestId }));
   });
+}
+
+function isSupportedPage() {
+  return window === top && ["http:", "https:", "file:"].includes(location.protocol);
 }

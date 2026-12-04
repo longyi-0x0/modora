@@ -5,7 +5,7 @@ import { publicProviders, resolveModel, runtimeError } from "./model-resolver.js
 import { isAnthropic, providerHeaders, providerRoute, redactCredential } from "./provider-connection.js";
 
 export function createRuntime({
-  readConfig, readCredentials, readSettings, ensureEndpointAccess, fetch: fetchProvider,
+  readConfig, readCredentials, readSettings, ensureEndpointAccess, fetch: fetchProvider, modelSource,
   isAuthorized = (config, origin) => config.authorizedOrigins.includes(origin)
 }) {
   const requestTimes = [];
@@ -14,13 +14,14 @@ export function createRuntime({
   return {
     async handleRequest(message, origin, context) {
       const settings = readSettings ? await readSettings() : null;
-      const config = normalizeConfig(settings ? settings.config : await readConfig());
+      const config = normalizeConfig(settings ? settings.config : await readConfig?.());
       if (!isAuthorized(config, origin, context)) {
         throw runtimeError("SITE_NOT_AUTHORIZED", `当前网站未授权: ${origin}`);
       }
-      if (message.type === "list") return publicProviders(config);
+      if (message.type === "list") return modelSource ? modelSource.list(origin, context) : publicProviders(config);
       if (message.type === "chat" || message.type === "stream") {
         enforceRateLimit(config, origin, requestTimes, siteRequestTimes);
+        if (modelSource) return modelSource.request(message, config.limits, origin, context);
         const credentials = settings ? settings.credentials : await readCredentials();
         return requestModel(message, resolveModel(config, message.options?.model), credentials, config.limits, {
           ensureEndpointAccess, fetch: fetchProvider

@@ -14,12 +14,10 @@ description: >-
 ## 前置条件
 
 1. 用户已安装 Modora 扩展。
-2. 用户已在扩展设置中配置 Provider、API Key、Model Endpoint，并映射至少一个 Slot（至少 `default`）。VS Code 中用命令 `Modora: 配置模型`，首个可用模型自动分配给 `default`。
-3. 用户已授权当前页面 Origin。
-4. 若 `error.code === "SITE_NOT_AUTHORIZED"`，提示用户在 Modora 设置页授权当前 Origin。VS Code 中用命令 `Modora: 授权网站`。
-5. 若 `error.code === "HOST_PERMISSION_REQUIRED"`，提示用户重新保存模型的服务地址。VS Code 中用命令 `Modora: 配置模型`。
+2. VS Code 内置浏览器直接使用 VS Code 模型目录，支持的顶层页面默认可用。若 VS Code 弹出模型访问提示，请用户按提示确认。
+3. Chrome、Edge 和 Safari 使用 Modora 扩展内配置的 Provider 和站点授权。若出现 `SITE_NOT_AUTHORIZED`，提示用户在 Modora 设置页授权当前 Origin。若出现 `HOST_PERMISSION_REQUIRED`，提示用户重新保存模型的服务地址。
 
-在 VS Code 中，用 `Modora: 打开内置浏览器` 打开 HTTP(S) 网页。若 `window.llm` 未出现，请确认 VS Code 退出后通过 `code --enable-proposed-api=longyi-0x0.modora-vscode` 重新启动。
+在 VS Code 中，用 `Modora: 打开内置浏览器` 打开 HTTP(S) 网页或 `file:///` 本地网页。若 `window.llm` 未出现，请确认 VS Code 退出后通过 `code --enable-proposed-api=longyi-0x0.modora-vscode` 重新启动。
 
 ## 公开 API
 

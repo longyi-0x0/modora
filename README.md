@@ -9,7 +9,7 @@ modora/
 ├── src/
 │   ├── core/            # 不依赖浏览器扩展 API 的 JavaScript 模块
 │   ├── hosts/webextension/  # 浏览器后台、网页桥接、扩展存储、权限和设置页
-│   ├── hosts/vscode/    # VS Code 内置浏览器桥接、密钥存储和命令
+│   ├── hosts/vscode/    # VS Code 内置浏览器桥接和模型 API
 │   └── manifest.json    # Chrome / Edge 扩展清单
 ├── examples/            # 网页侧调用示例
 ├── skills/              # 给 AI 的使用说明
@@ -62,18 +62,36 @@ Safari 按协议和主机名授予 Endpoint 网络权限。Modora 仍按配置�
 
 ## VS Code 内置浏览器
 
-实验宿主支持 VS Code 桌面版 1.139.1，使用 `browser` 实验 API。网页使用相同的 `window.llm`，支持 `http://` 和 `https://` 顶层网页。安装包通过 `contributes.chatSkills` 向 VS Code Chat 提供 `modora-usage` Skill。打包 VSIX 需要 Node.js 22 或以上版本。
+实验宿主支持 VS Code 桌面版 1.139.1，使用 `browser` 实验 API。`http://`、`https://` 和 `file:///` 顶层网页使用相同的 `window.llm`。安装包通过 `contributes.chatSkills` 向 VS Code Chat 提供 `modora-usage` Skill。打包 VSIX 需要 Node.js 22 或以上版本。
 
 ```bash
 npm run package -- vscode
 ```
 
 1. 在 VS Code 的扩展视图中选择 **Install from VSIX…**，安装 `dist/modora-vscode.vsix`。
-2. 完全退出 VS Code，然后运行 `code --enable-proposed-api=longyi-0x0.modora-vscode` 启动。使用 Insiders 时，将 `code` 换成 `code-insiders`。
-3. 在命令面板运行 `Modora: 配置模型`，填写接口协议、API 基础地址、API Key 和模型 ID。首个可用模型自动分配给 Auto，其他档位可用 `Modora: 分配模型档位` 设置。
-4. 运行 `Modora: 授权网站`，填写网页地址确认 Origin，再用 `Modora: 打开内置浏览器` 进入网页。`Modora: 撤销网站授权` 可取消访问。插件也会连接 VS Code 中已开的内置浏览器标签页。
+2. 在命令面板运行 **Preferences: Configure Runtime Arguments**，打开 `argv.json`。在最外层 JSON 对象中加入以下设置。若已有 `enable-proposed-api` 数组，将 `longyi-0x0.modora-vscode` 追加到现有数组中。
 
-测试聊天示例时，先用本地 HTTP 服务器提供 `examples/basic-chat.html`，再在内置浏览器打开对应的 `http://localhost` 地址。API Key 和配置保存在 VS Code 的密钥存储中。
+   ```jsonc
+   "enable-proposed-api": ["longyi-0x0.modora-vscode"]
+   ```
+
+   这是一条对象属性，和相邻属性之间用逗号分隔。保存后完全退出并重新打开 VS Code。以后可以从原来的入口启动，VS Code 会在每次启动时读取该设置。临时启用也可以在完全退出后运行 `code --enable-proposed-api=longyi-0x0.modora-vscode`，Insiders 使用 `code-insiders`。
+
+3. 用 `Modora: 打开内置浏览器` 打开目标页面。所有支持的顶层页面默认可调用 `window.llm`，插件也会连接已打开的内置浏览器标签页。
+
+测试聊天示例时，可直接打开 `examples/basic-chat.html` 对应的 `file:///` 地址。模型目录、账户权限和额度来自 VS Code。首次调用受保护的模型时，VS Code 可能要求确认插件访问。
+
+`llm.list()` 返回 VS Code 提供给插件的模型。省略模型或使用 Modora 档位时，优先使用目录中的 Auto 模型，其次使用第一个可用模型。有工具定义时优先使用支持工具调用的模型。网页可用 `{ providerId, modelId }` 指定目录里的模型。
+
+VS Code 模型支持文本和工具调用。稳定 API 将 system 指令作为用户消息传入，模型控制采样参数、输出长度和格式，响应省略 Token 用量。
+
+### 本地 Codex CLI
+
+1. 安装并登录 Codex CLI。当前文本模式验证的版本是 `0.173.0-alpha.4.1`。Modora 自动搜索 VS Code 的 `PATH`。找不到时，从命令面板运行 `Modora: 选择 Codex 可执行文件`。
+2. 在内置浏览器打开目标网页，运行 `Modora: 允许当前网页使用 Codex CLI` 并确认。HTTP(S) 按来源授权，`file:` 按具体文件授权。可以随时运行 `Modora: 撤销网页的 Codex CLI 权限`。
+3. 在网页刷新模型列表并选择 **Codex（默认模型）**。网页也可以显式使用 `{ providerId: "codex-cli", modelId: "default" }`。在 VS Code 用户设置的 `modora.codex.models` 中可以添加其他模型 ID。
+
+`Modora: 测试 Codex CLI 连接` 会发送一条测试请求。Modora 复用 Codex 的登录状态和连接设置，在独立的临时目录发起文本请求。`default` 使用 Codex 配置的默认模型。`llm.stream()` 在 CLI 完成后返回文本和 `done`。
 
 ## 接入其他宿主
 
