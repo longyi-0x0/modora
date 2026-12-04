@@ -1,12 +1,12 @@
 # Modora
 
-## Browser LLM Runtime — Chrome Extension 设计书
+## Browser LLM Runtime — 设计书
 
 - **项目名称：** Modora
 - **中文定位：** 网页 LLM 运行时
 - **文档版本：** v1.0
 - **状态：** 第一版设计基线
-- **产品形态：** Chrome Extension（Manifest V3）
+- **产品形态**是可由不同宿主调用的核心与 Manifest V3 浏览器扩展。
 
 > **Modora：给任意获得授权的网页提供一个由用户配置、由浏览器扩展托管的 LLM API。**
 >
@@ -144,6 +144,7 @@ window.llm
 
 ```typescript
 type ModelSlot =
+  | "auto"
   | "default"
   | "low"
   | "medium"
@@ -160,7 +161,7 @@ type ModelSelector = ModelSlot | ModelReference;
 
 规则：
 
-- 不传 `model`：使用 `default` Slot。
+- 不传 `model` 时使用 Auto。`"auto"` 和 `"default"` 都会选择 Auto。
 - 传入字符串：使用对应 Slot。
 - 传入 `{ providerId, modelId }`：直接调用指定的实际模型，不经过 Slot 映射。
 
@@ -476,6 +477,8 @@ interface ProviderConfig {
   vendor: string;
   apiKey: string; // 实际配置中保存 Secret 引用，不保存明文
   apiType: string;
+  url?: string;
+  autoRefresh?: boolean;
   enabled: boolean;
   models: ModelConfig[];
 }
@@ -490,6 +493,8 @@ interface ProviderConfig {
 | `vendor` | Provider 接入类型，例如 `customendpoint` |
 | `apiKey` | 凭据引用；实际 Secret 单独存储 |
 | `apiType` | API 协议类型，例如 `chat-completions` |
+| `url` | 服务商 API 基础地址 |
+| `autoRefresh` | 每小时读取模型目录并加入新模型 |
 | `enabled` | 是否启用该 Provider |
 | `models` | 该 Provider 下的模型数组 |
 
@@ -516,7 +521,7 @@ interface ModelConfig {
 |---|---|
 | `id` | Provider 内的模型 ID |
 | `name` | UI 显示名称 |
-| `url` | 模型请求使用的 Base URL 或配置的 Endpoint |
+| `url` | 模型的独立接口地址。留空时继承服务商 API 基础地址 |
 | `enabled` | 是否允许调用 |
 | `toolCalling` | 配置声明模型支持工具调用 |
 | `vision` | 配置声明模型支持图像输入 |
@@ -727,36 +732,9 @@ Adapter 负责将统一请求转换为具体供应商协议，并将供应商响
 
 ---
 
-# 8. Chrome Extension 运行时架构
+# 8. 运行时架构
 
-使用 Manifest V3。建议按职责拆分：
-
-```text
-Modora/
-├── manifest.json
-├── injection/
-│   └── main-world.js
-├── content/
-│   └── bridge.js
-├── background/
-│   ├── service-worker.js
-│   └── request-manager.js
-├── runtime/
-│   ├── api-runtime.js
-│   ├── model-resolver.js
-│   ├── provider-manager.js
-│   └── permission-manager.js
-├── adapters/
-│   ├── openai-chat-completions.js
-│   └── anthropic-messages.js
-├── storage/
-│   ├── config-storage.js
-│   └── credential-storage.js
-└── options/
-    ├── index.html
-    ├── providers.js
-    └── slots.js
-```
+核心负责配置规范化、模型选择、Origin 授权检查、限流和供应商协议。浏览器宿主负责网页注入、消息桥接、可信 Origin 获取、扩展存储、网络权限和设置页。Chrome 与 Edge 以模块 Service Worker 运行宿主，Safari 以模块后台脚本运行同一宿主。
 
 ## 8.1 MAIN World 注入层
 
@@ -786,16 +764,16 @@ Content Script 负责在网页环境与扩展环境之间转发消息。
 
 网页环境中的消息可被同一页面的其他脚本观察或伪造。因此，消息桥本身不能被视为可信身份认证边界。任何运行在已授权 Origin 中的脚本，都应被视为可以调用该站点已获授权的 `window.llm` 能力。
 
-## 8.3 Extension Service Worker
+## 8.3 共享核心与宿主
 
-Service Worker 负责真正的模型请求：
+宿主从浏览器消息发送者获取调用 Origin，并把请求交给核心。处理模型请求的顺序如下。
 
 1. 接收请求并检查调用 Origin 是否已授权。
 2. 根据模型选择器解析 Slot 或实际模型引用。
 3. 读取 Provider、Model 和对应凭据。
 4. 检查 Provider/Model 是否启用。
 5. 检查请求参数和站点调用限制。
-6. 申请或检查所需的 Host Permission。
+6. 通过宿主检查 Endpoint 的 Host Permission。用户在设置页添加 Endpoint 时授予权限。
 7. 调用对应 Adapter 发起请求。
 8. 将响应或流事件返回网页。
 
@@ -805,19 +783,19 @@ Service Worker 负责真正的模型请求：
 
 | `model` 输入 | 处理方式 |
 |---|---|
-| 未传入 | 解析 `default` Slot |
-| `"default"` | 解析 `default` Slot |
+| 未传入 | 使用 Auto |
+| `"default"` 或 `"auto"` | 使用 Auto |
 | `"low"` | 解析 `low` Slot |
 | `"medium"` | 解析 `medium` Slot |
 | `"high"` | 解析 `high` Slot |
 | `"xhigh"` | 解析 `xhigh` Slot |
 | `{ providerId, modelId }` | 直接查找具体模型 |
 
-Slot 未配置时返回 `MODEL_SLOT_NOT_CONFIGURED`。直接模型引用不存在时返回 `MODEL_NOT_FOUND`。
+指定档位没有可用模型时，按距离查找最近的已配置档位，等距优先较低档。没有可用档位时使用 Auto。Auto 首次使用首个可用模型，其指向的模型移除时由下一个可用模型接替。没有可用模型时返回 `MODEL_SLOT_NOT_CONFIGURED`。直接模型引用不存在时返回 `MODEL_NOT_FOUND`。
 
 ## 8.5 Host Permissions
 
-模型请求由扩展 Service Worker 发起。Provider Endpoint 的网络权限应采用按需授权策略，避免无必要地请求所有网站或所有网络域名的访问权限。
+模型请求由扩展后台发起，Provider Endpoint 的网络权限由宿主按需申请。
 
 添加或修改 Endpoint 时，应引导用户授予对应 Host Permission。没有所需权限时，调用返回明确错误，并提示用户到扩展设置授权。
 
@@ -974,7 +952,7 @@ xhigh    [ DeepSeek / Reasoner       ▼ ]
 - Manifest V3 扩展骨架。
 - MAIN World 注入 `window.llm`。
 - Content Script Bridge。
-- Service Worker 请求运行时。
+- 扩展后台与共享请求运行时。
 - `llm.chat()`。
 - `llm.stream()`。
 - `llm.list()`。
@@ -1007,41 +985,30 @@ xhigh    [ DeepSeek / Reasoner       ▼ ]
 
 ---
 
-# 13. 项目结构建议
+# 13. 项目结构
 
 ```text
 Modora/
-├── manifest.json
 ├── src/
-│   ├── injection/
-│   │   └── main-world.ts
-│   ├── content/
-│   │   └── bridge.ts
-│   ├── background/
-│   │   ├── service-worker.ts
-│   │   └── request-manager.ts
-│   ├── runtime/
-│   │   ├── api-runtime.ts
-│   │   ├── model-resolver.ts
-│   │   ├── provider-manager.ts
-│   │   └── permission-manager.ts
-│   ├── adapters/
-│   │   ├── openai-chat-completions.ts
-│   │   └── anthropic-messages.ts
-│   ├── storage/
-│   │   ├── config-storage.ts
-│   │   └── credential-storage.ts
-│   └── options/
-│       ├── index.html
-│       ├── providers.ts
-│       └── slots.ts
-├── public/
-│   └── icons/
+│   ├── manifest.json
+│   ├── core/
+│   │   ├── config.js
+│   │   ├── model-resolver.js
+│   │   ├── runtime.js
+│   │   └── adapters/
+│   └── hosts/webextension/
+│       ├── background.js
+│       ├── bridge.js
+│       ├── main-world.js
+│       ├── permissions.js
+│       ├── storage.js
+│       └── options/
+├── scripts/package.mjs
 ├── tests/
 └── README.md
 ```
 
-这是建议的职责划分，不强制要求具体目录或语言。第一版可以采用 TypeScript，构建后输出 Chrome Extension 所需脚本。
+新增宿主时，通过 `createRuntime` 注入配置读取、凭据读取、Endpoint 网络权限检查和 HTTP 请求。宿主使用自己的存储和权限机制，并根据调用渠道解析可信 Origin。[宿主接入说明](../README.md#接入其他宿主)
 
 ---
 
@@ -1051,7 +1018,7 @@ Modora/
 |---|---|
 | 插件名称 | Modora |
 | 技术定位 | Browser LLM Runtime |
-| 产品形态 | Chrome Extension / Manifest V3 |
+| 产品形态 | 共享核心 / Manifest V3 浏览器扩展宿主 |
 | 网页全局对象 | `window.llm` |
 | 公开 API | `chat()`、`stream()`、`list()` |
 | 不提供的 API | `get()`、`models.list()` 等额外命名空间 |

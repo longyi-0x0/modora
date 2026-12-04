@@ -6,28 +6,7 @@ const DEFAULT_CONFIG = {
   limits: { globalPerMinute: 30, sitePerMinute: 10, requestTimeoutMs: 120000, maxOutputTokens: 8192 }
 };
 
-async function readConfig() {
-  const stored = await chrome.storage.local.get(["modora.config"]);
-  return normalizeConfig(stored["modora.config"] || {});
-}
-
-async function writeConfig(config) {
-  const normalized = normalizeConfig(config);
-  await chrome.storage.local.set({ "modora.config": normalized });
-  return normalized;
-}
-
-async function readCredentials() {
-  const stored = await chrome.storage.local.get(["modora.credentials"]);
-  return stored["modora.credentials"] || {};
-}
-
-async function writeCredentials(credentials) {
-  await chrome.storage.local.set({ "modora.credentials": credentials });
-  return credentials;
-}
-
-function normalizeConfig(input) {
+export function normalizeConfig(input = {}) {
   const config = structuredClone(DEFAULT_CONFIG);
   if (Array.isArray(input.providers)) config.providers = input.providers.map(normalizeProvider).filter(Boolean);
   if (input.slots && typeof input.slots === "object") {
@@ -43,6 +22,10 @@ function normalizeProvider(provider) {
   return {
     id: provider.id.trim(), name: String(provider.name || provider.id), vendor: String(provider.vendor || "customendpoint"),
     apiType: String(provider.apiType || "chat-completions"), enabled: provider.enabled !== false,
+    url: String(provider.url || ""), autoRefresh: provider.autoRefresh === true,
+    connectionRevision: Number.isInteger(provider.connectionRevision) ? provider.connectionRevision : 0,
+    refreshedAt: Number.isFinite(provider.refreshedAt) ? provider.refreshedAt : null,
+    refreshError: typeof provider.refreshError === "string" ? provider.refreshError : "",
     models: Array.isArray(provider.models) ? provider.models.map(normalizeModel).filter(Boolean) : []
   };
 }
@@ -61,5 +44,3 @@ function normalizeTarget(target) {
   return target && typeof target.providerId === "string" && typeof target.modelId === "string"
     ? { providerId: target.providerId, modelId: target.modelId } : null;
 }
-
-globalThis.ModoraStorage = { DEFAULT_CONFIG, readConfig, writeConfig, readCredentials, writeCredentials, normalizeConfig };

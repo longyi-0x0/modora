@@ -1,0 +1,860 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<div id="modora-study" lang="zh-CN">
+  <div class="context" aria-label="设计场景">
+    <span>交互预览</span>
+    <button data-view="models">扩展设置</button><button data-view="popup">网页首次调用</button>
+    <label class="preview-case">模拟结果
+      <select name="scenario">
+        <option value="success">正常</option>
+        <option value="unsupported">不提供模型列表</option>
+        <option value="empty">模型目录为空</option>
+        <option value="key">密钥无效</option>
+        <option value="network">地址不可达</option>
+        <option value="permission">网络权限被拒绝</option>
+        <option value="blocked">浏览器拦截授权窗口</option>
+      </select>
+    </label>
+  </div>
+  <div class="surface"></div>
+  <dialog aria-labelledby="md-title"></dialog>
+  <div class="feedback" role="status" aria-atomic="true"><span aria-hidden="true">✓</span><span data-message></span></div>
+</div>
+<style>
+#modora-study{color-scheme:light dark;--paper:light-dark(#fcfcfa,#1c211e);--ink:light-dark(#182c24,#eef4ed);--sub:light-dark(#53645b,#b1bfb5);--line:light-dark(#d7dfd8,#48544c);--wash:light-dark(#f0f4ed,#263329);--green:light-dark(#234b3a,#b2d5b8);--on:light-dark(#fff,#182c24);--hero:light-dark(#1c4033,#223f34);--mint:light-dark(#d6ecb5,#cce1ac);color:var(--ink);font:14px/1.55 "DM Sans","Segoe UI","Microsoft YaHei",sans-serif;container-type:inline-size}
+#modora-study *{box-sizing:border-box}
+#modora-study button,#modora-study input,#modora-study select{font:inherit;color:inherit}
+#modora-study button,#modora-study summary{cursor:pointer}
+#modora-study button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:7px 13px;font-weight:550}
+#modora-study button:hover{background:var(--wash)}
+#modora-study .context{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 0 12px;font-size:12px}
+#modora-study .context span{margin-right:7px;color:var(--sub)}
+#modora-study .context button{color:var(--sub);padding:5px 11px;background:transparent;border-color:transparent}
+#modora-study button[aria-pressed=true]{background:var(--wash);color:var(--ink);border-color:var(--line)}
+#modora-study .surface{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#modora-study .bar,#modora-study .nav,#modora-study .row,#modora-study .between,#modora-study .actions,#modora-study .brand{display:flex;align-items:center;gap:12px}
+#modora-study .bar{padding:17px clamp(16px,4cqw,42px);border-bottom:1px solid var(--line);justify-content:space-between}
+#modora-study .brand{gap:9px;font:600 24px/1.1 Georgia,serif;letter-spacing:-1px}
+#modora-study .mark{width:30px;height:30px;border-radius:9px;background:var(--green);color:var(--on);display:inline-grid;place-items:center;font:italic bold 23px Georgia,serif}
+#modora-study .nav{gap:5px;flex-wrap:wrap}
+#modora-study .nav button{border:0;font-size:13px;background:transparent;color:var(--sub)}
+#modora-study .nav button[aria-current=page]{background:var(--wash);color:var(--green)}
+#modora-study main{padding:clamp(20px,4cqw,42px);max-width:1050px;margin:auto}
+#modora-study h1,#modora-study h2,#modora-study h3,#modora-study p{margin:0;color:inherit}
+#modora-study h1{font-size:clamp(25px,3.4cqw,36px);line-height:1.25;font-weight:650;letter-spacing:-.04em}
+#modora-study h2{font-size:18px;font-weight:650}#modora-study h3{font-size:15px}
+#modora-study .sub,#modora-study small{color:var(--sub);font-size:13px}
+#modora-study .between{justify-content:space-between;flex-wrap:wrap}
+#modora-study .intro p{margin:7px 0 0}
+#modora-study .primary{background:var(--green);color:var(--on);border-color:var(--green)}
+#modora-study .primary:hover{background:var(--green);filter:brightness(1.12)}
+#modora-study .hero{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;position:relative;isolation:isolate;overflow:hidden;background:var(--hero);color:#f2f8ed;border-radius:12px;padding:24px 27px;margin:24px 0 28px}
+#modora-study .hero:after{content:"";z-index:-1;position:absolute;right:-30px;top:-65px;width:295px;height:295px;border-radius:50%;background:repeating-radial-gradient(ellipse at 65% 38%,transparent 0 11px,#bef0b42e 12px 13px,transparent 14px 19px);transform:rotate(-20deg) scaleX(1.25)}
+#modora-study .hero small{color:var(--mint);font-weight:600}
+#modora-study .hero strong{display:block;overflow-wrap:anywhere;font:500 clamp(25px,4cqw,38px)/1.2 Georgia,serif;margin:7px 0}
+#modora-study .hero button{background:#214535;color:#eff6ec;border-color:#74917c}
+#modora-study .hero p{color:#d3e3d8;font-size:13px}
+#modora-study .catalog{margin-top:10px;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+#modora-study .provider{padding:15px 18px;background:var(--wash)}
+#modora-study .catalog .group+.group{border-top:1px solid var(--line)}
+#modora-study .avatar{display:grid;place-items:center;width:34px;height:34px;background:var(--paper);border:1px solid var(--line);border-radius:9px;font:italic 600 17px Georgia,serif}
+#modora-study .model{padding:13px 20px 13px 64px;border-top:1px solid var(--line);gap:8px}
+#modora-study .model small{display:block;font-family:Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+#modora-study .pill{padding:2px 9px;border-radius:20px;background:var(--wash);color:var(--green);font-size:12px}
+#modora-study .link{background:transparent;color:var(--green);border:0;font-size:13px}
+#modora-study details{padding:15px 0;border-top:1px solid var(--line);margin-top:20px}
+#modora-study summary{font-weight:600}
+#modora-study .back{padding-left:0;margin-bottom:12px}
+#modora-study form{max-width:585px;margin-top:22px}
+#modora-study label.field{display:grid;gap:6px;font-size:13px;font-weight:600;margin:13px 0}
+#modora-study :is(input:not([type=checkbox],[type=radio]),select){background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:9px 11px;min-width:0;width:100%}
+#modora-study .check{display:inline-flex;align-items:center;gap:5px;margin:8px 10px 4px 0}
+#modora-study .actions{flex-wrap:wrap;margin-top:20px}
+#modora-study .feedback{position:fixed;z-index:5;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translate(-50%,6px);display:flex;gap:9px;align-items:center;width:max-content;max-width:calc(100% - 32px);padding:10px 16px;border-radius:14px;background:light-dark(#21382e,#deecdf);color:light-dark(#fff,#172c21);box-shadow:0 4px 18px #14291f32;font-size:13px;overflow-wrap:anywhere;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease}
+#modora-study .feedback.visible{opacity:1;transform:translate(-50%,0)}
+#modora-study .feedback span:first-child{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:light-dark(#42634d,#bdd4c0)}
+@media(prefers-reduced-motion:reduce){#modora-study .feedback{transition:none}}
+#modora-study .browser{padding:10px 16px;display:flex;align-items:center;gap:10px;background:var(--wash);border-bottom:1px solid var(--line)}
+#modora-study .address{flex:1;background:var(--paper);border-radius:20px;padding:5px 15px;color:var(--sub);overflow-wrap:anywhere}
+#modora-study .web{position:relative;min-height:360px;padding:22px;display:grid;justify-items:end;align-items:start;isolation:isolate;background:var(--wash)}
+#modora-study .note{position:absolute;inset:22px 24px auto;color:var(--sub);z-index:-1}
+#modora-study .note h2{font:28px Georgia,serif}
+#modora-study .lines{height:100px;width:min(75%,440px);margin-top:18px;background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 24px)}
+#modora-study .popup{width:min(100%,345px);background:var(--paper);border:1px solid var(--line);padding:21px;border-radius:13px;box-shadow:0 14px 32px #142f201a}
+#modora-study .popup .brand{font-size:19px}
+#modora-study .popup h2{margin:18px 0 6px;font-size:22px;overflow-wrap:anywhere}
+#modora-study .popup-actions{display:flex;justify-content:flex-end;gap:8px}
+#modora-study .popup strong{overflow-wrap:anywhere}
+#modora-study .popup footer{display:grid;justify-items:start;border-top:1px solid var(--line);margin-top:16px;padding-top:7px}
+#modora-study .popup footer button{padding-left:0}
+#modora-study .site{padding:15px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#modora-study .error{color:light-dark(#a62c25,#ffa59e)}
+@container(max-width:550px){#modora-study .bar{align-items:flex-start;flex-wrap:wrap;gap:10px}}
+</style>
+<style>
+#modora-study .surface{min-height:470px}
+#modora-study .tabbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-bottom:1px solid var(--line);margin-bottom:20px}
+#modora-study .tabs{display:flex;align-items:stretch;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#modora-study .tabs button{flex:none;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;border-radius:0;background:transparent;color:var(--sub);padding:10px 12px;border-bottom:2px solid transparent}
+#modora-study .tabs [aria-selected=true]{border-bottom-color:var(--green);color:var(--green);font-weight:650}
+#modora-study .tab-refresh{margin-left:5px;color:var(--green);font-size:12px}
+#modora-study .tab-actions{display:flex;align-items:center;gap:6px;padding-bottom:4px}
+#modora-study .tab-actions button{white-space:nowrap;font-size:13px;padding:6px 9px}
+#modora-study .tab-actions .icon-action{display:grid;place-items:center;width:34px;height:34px;padding:0}
+#modora-study .add-icon{font-size:23px;font-weight:400;line-height:1}
+#modora-study .panel-heading{align-items:flex-start}
+#modora-study .panel-heading h1{font-size:clamp(22px,3cqw,30px);overflow-wrap:anywhere}
+#modora-study .panel-heading .row{flex-wrap:wrap}
+#modora-study .panel-actions{gap:8px}
+#modora-study .panel-actions .text-button{padding:7px 8px}
+#modora-study .assignments{margin-top:18px}
+#modora-study .assignment{display:grid;grid-template-columns:minmax(100px,.6fr) minmax(0,1.5fr);align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:10px 12px}
+#modora-study .assignment small,#modora-study .assignment span{overflow-wrap:anywhere}
+#modora-study .assignment small{display:block}
+#modora-study .provider-title{flex-wrap:wrap;column-gap:10px;row-gap:2px}
+#modora-study [data-provider-error]{font-size:13px}
+#modora-study .response-json{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:7px;padding:10px;font-size:12px}
+#modora-study .ledger{margin-top:26px}
+#modora-study .intro .row{flex-wrap:wrap;gap:8px}
+#modora-study .ledger-head,#modora-study .ledger-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:12px}
+#modora-study .ledger.selecting :is(.ledger-head,.ledger-row){grid-template-columns:24px minmax(0,1fr)}
+#modora-study .batch-delete{color:light-dark(#a62c25,#ffa59e)}
+#modora-study button:disabled{opacity:.48;cursor:default;background:var(--paper)}
+#modora-study .ledger input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green)}
+#modora-study .pick{display:flex;align-items:center;justify-content:center;min-height:26px}
+#modora-study .select-all-label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#modora-study .select-all-label label{font-weight:550}
+#modora-study .delete-impact{color:var(--sub);font-size:13px;margin-bottom:9px}
+#modora-study .delete-impact:empty{display:none}
+#modora-study .ledger-row:has([data-pick]:checked){background:var(--wash)}
+#modora-study .preview-case{display:flex;align-items:center;gap:6px;margin-left:auto;color:var(--sub)}
+#modora-study .preview-case select{width:auto;padding:4px 8px;font-size:12px}
+#modora-study .preview-case select:disabled{opacity:.6}
+#modora-study .text-button{border:0;background:transparent;padding:2px 0;text-align:left;color:var(--green);overflow-wrap:anywhere}
+#modora-study .text-button:hover{text-decoration:underline;text-underline-offset:3px;background:transparent}
+#modora-study .model-title .text-button{font-size:17px;font-weight:650;letter-spacing:-.025em}
+#modora-study .intro .sub .text-button{padding:0}
+#modora-study .tier-control details{padding:0;margin:0;border:0;font-size:13px;min-width:0}
+#modora-study .tier-control summary{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-weight:500}
+#modora-study .tier-menu{display:grid;gap:5px;padding:8px 0}
+#modora-study .tier-menu label{display:flex;align-items:center;gap:6px;min-height:26px}
+#modora-study .tier-menu small{color:var(--sub);font-size:11px}
+#modora-study .routing{margin-top:15px;font-size:13px;padding-bottom:0}
+#modora-study .routing dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px}
+#modora-study .routing dd{margin:0;overflow-wrap:anywhere}
+#modora-study .ledger-search{display:block;max-width:290px;margin-bottom:12px}
+#modora-study .discovery-actions{display:flex;align-items:center;gap:8px;margin-top:16px}
+#modora-study .discovery-actions .check{margin:0}
+#modora-study .discovery-actions [hidden]{display:none}
+#modora-study .discovery-actions button{margin-left:auto}
+#modora-study .catalog-results{margin-top:10px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#modora-study .catalog-list{width:100%;border-collapse:collapse;font-size:13px}
+#modora-study .catalog-list th,#modora-study .catalog-list td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#modora-study .catalog-list tr:last-child td{border-bottom:0}
+#modora-study .catalog-list th{background:var(--wash);font-weight:550}
+#modora-study .catalog-list th:first-child{width:80px;white-space:nowrap}
+#modora-study .catalog-list .check{margin:0}
+#modora-study .catalog-list small{margin-left:8px}
+#modora-study .catalog-result:not(:empty){margin-top:8px}
+#modora-study .dialog-note{padding:9px 11px;margin:10px 0;background:var(--wash);border-radius:7px;overflow-wrap:anywhere}
+#modora-study .provider-actions{justify-content:space-between}
+#modora-study .empty-library{padding:20px 12px;border-block:1px solid var(--line);color:var(--sub)}
+#modora-study .ledger-head{padding:10px 12px;background:var(--wash);border-radius:7px;color:var(--sub);font-size:12px}
+#modora-study .ledger-row{padding:19px 12px;border-bottom:1px solid var(--line)}
+#modora-study .ledger-row>div{min-width:0;overflow-wrap:anywhere}
+#modora-study .ledger-row .row{align-items:center}
+#modora-study .ledger-row strong{font-size:17px;letter-spacing:-.025em}
+#modora-study .model-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}
+#modora-study .model-title strong{margin-right:2px}
+#modora-study .tier-chip{display:inline-block;white-space:nowrap;border-radius:5px;padding:1px 6px;background:var(--wash);color:var(--green);font-size:12px}
+#modora-study .ledger-row small{display:block;font:12px/1.55 Consolas,monospace;margin-top:3px;overflow-wrap:anywhere}
+#modora-study .provider-label{color:var(--sub)}
+#modora-study .ledger-row .avatar{background:var(--wash);color:var(--green);border:0;flex:0 0 35px;font:600 20px Georgia}
+#modora-study .ledger-row .avatar.ds{background:light-dark(#e8f0fb,#273944);color:light-dark(#345792,#b3c9eb)}
+#modora-study .plus{padding:0;width:40px;height:40px;font-size:25px;line-height:1}
+#modora-study .local-rule{margin:25px 0;padding:14px 0;border-block:1px solid var(--line)}
+#modora-study dialog{width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 14px 55px #132b2330}
+#modora-study dialog::backdrop{background:#13231c60}
+#modora-study dialog h2{font-size:22px}
+#modora-study dialog form{margin:10px 0 0}
+#modora-study dialog .actions{justify-content:flex-end}
+#modora-study dialog .close{border:0;background:transparent;font-size:20px}
+#modora-study .demo{display:grid;grid-template-columns:minmax(200px,1.25fr) minmax(220px,1fr);gap:20px;padding:24px;align-items:start}
+#modora-study .demo textarea{width:100%;display:block;resize:vertical;padding:12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;margin:12px 0}
+#modora-study .demo .popup{width:min(100%,320px);justify-self:end;box-shadow:0 7px 20px #132b2315}
+#modora-study .demo-output{margin-top:12px;color:var(--sub);font-size:13px}
+@container(max-width:550px){
+  #modora-study .ledger:not(.selecting) .ledger-head{display:none}
+  #modora-study .ledger.selecting :is(.ledger-head,.ledger-row),#modora-study .ledger-row{gap:6px;padding-inline:6px}
+  #modora-study .ledger-row{padding-block:14px}
+  #modora-study .demo{grid-template-columns:1fr;padding:15px}
+  #modora-study .tab-actions button{font-size:12px;padding-inline:6px}
+  #modora-study .tabs button{padding-inline:8px}
+  #modora-study .assignment{grid-template-columns:minmax(0,1fr);gap:5px}
+}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('modora-study');
+  const surface = root.querySelector('.surface');
+  const notice = root.querySelector('.feedback');
+  const toastMessage = notice.querySelector('[data-message]');
+  let toastTimer;
+  function hideToast(){
+    clearTimeout(toastTimer);
+    notice.classList.remove('visible');
+    toastMessage.textContent='';
+  }
+  function showToast(message){
+    clearTimeout(toastTimer);
+    toastMessage.textContent=message;
+    notice.classList.add('visible');
+    toastTimer=setTimeout(hideToast,3000);
+  }
+  const dialog = root.querySelector('dialog');
+  const origin = 'https://notes.example.com';
+  const providers = [];
+  const tiers=[['low','低'],['medium','中'],['high','高'],['xhigh','最高']];
+  const slots = {auto:'',low:'',medium:'',high:'',xhigh:''};
+  const hour = 3600000;
+  let activeTab='modora';
+  let modelSelection = null;
+  let nextModelKey=1, nextProviderKey=1;
+  let search = '';
+  let scenario = 'success';
+  const sampleCatalogs = {
+    'api.openai.com': ['gpt-4.1-mini','gpt-4.1','gpt-4.1-nano','gpt-4o-mini'],
+    'api.deepseek.com': ['deepseek-chat','deepseek-reasoner'],
+    'api.anthropic.com': ['claude-sonnet-4-6','claude-haiku-4-5']
+  };
+  const connectionErrors = {
+    unsupported:'服务商未提供模型列表接口。可保存服务商后手动添加模型。',
+    key:'API Key 无效。请核对密钥后重试。',
+    network:'无法连接到 API 地址。请检查地址和网络。',
+    permission:'浏览器未授予访问此服务商的权限。请重新检测并允许访问。'
+  };
+  const fileScope = 'file://';
+  const savedSites = window.openai?.widgetState?.privateContent?.sites;
+  const sites = new Set(Array.isArray(savedSites) ? savedSites : [fileScope,'https://writer.example.org']);
+  function rememberSites(){
+    window.openai?.setWidgetState?.({privateContent:{sites:[...sites]}})?.catch(()=>{});
+  }
+  const activeScope = () => localFile ? fileScope : origin;
+  let view = 'models', temporary = false, popupOpen = false, lastProvider = 0;
+  let pending = false, denied = false, output = '', localFile = false, note = '周四和设计团队评审模型配置流程，周五整理反馈。';
+  let callTimer, requestedTier = 'auto', queuedTier = 'auto', queuedCall='call', listResult=null;
+  const esc = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const brand = '<div class="brand"><span class="mark" aria-hidden="true">m</span>Modora</div>';
+  const button = (label, action, style='') => '<button type="button" data-action="'+action+'" class="'+style+'">'+label+'</button>';
+  const iconButton=(label,action)=>'<button type="button" class="icon-action" data-action="'+action+'" aria-label="'+label+'" title="'+label+'"><span class="add-icon" aria-hidden="true">＋</span></button>';
+  const allModels = () => providers.flatMap((provider,providerIndex) => provider.models.map(model => ({...model,provider:provider.name,providerIndex})));
+  const tabProvider = () => providers.find(provider=>provider.id===activeTab);
+  const shownModels = () => allModels().filter(model=>providers[model.providerIndex]?.id===activeTab&&[model.name,model.id].some(value=>value.toLowerCase().includes(search.trim().toLowerCase())));
+  const assignedTiers = (key,mapping) => tiers.filter(([tier])=>mapping[tier]===key);
+  function resolveTier(request,mapping,models){
+    const requested = tiers.findIndex(([tier])=>tier===request);
+    const candidates = requested<0 ? [] : tiers.map(([tier,label],index)=>({tier,label,index}))
+      .sort((a,b)=>Math.abs(a.index-requested)-Math.abs(b.index-requested)||a.index-b.index);
+    for(const {tier,label} of [...candidates,{tier:'auto',label:'Auto'}]){
+      const model = models.find(item=>item.key===mapping[tier]&&item.enabled!==false);
+      if(model)return {model,tier,label};
+    }
+    return null;
+  }
+  function repairAssignments(mapping,models){
+    const available = new Set(models.filter(model=>model.enabled!==false).map(model=>model.key));
+    for(const slot of Object.keys(mapping))if(!available.has(mapping[slot]))mapping[slot]='';
+    if(!mapping.auto)mapping.auto=available.values().next().value||'';
+  }
+  function removalImpact(mapping,models){
+    const parts=[];
+    if(slots.auto!==mapping.auto){
+      const next=models.find(model=>model.key===mapping.auto);
+      parts.push(next?'Auto 将切换到 '+next.name:'Auto 将清空');
+    }
+    const cleared=tiers.filter(([tier])=>slots[tier]&&!mapping[tier]).map(([,label])=>label+'档');
+    if(cleared.length)parts.push(cleared.join('、')+'将改用自动匹配');
+    return parts;
+  }
+  function tabBar(){
+    const tabs=[{id:'modora',name:'Modora'},...providers];
+    const items=tabs.map(({id,name,autoRefresh})=>{
+      const indicator=autoRefresh?'<span class="tab-refresh" aria-label="自动更新" title="自动更新">↻</span>':'';
+      return '<button type="button" id="md-tab-'+id+'" role="tab" aria-controls="md-panel" aria-selected="'+(id===activeTab)+'" tabindex="'+(id===activeTab?'0':'-1')+'" data-tab="'+id+'">'+esc(name)+indicator+'</button>';
+    }).join('');
+    return '<div class="tabbar"><div class="tabs" role="tablist" aria-label="Modora 与服务商">'+items+'</div><div class="tab-actions">'+iconButton('添加服务商','provider-add')+'</div></div>';
+  }
+  function routingPanel(){
+    const models=allModels().filter(model=>model.enabled!==false);
+    const rows=[['auto','Auto'],...tiers].map(([tier,label])=>{
+      const title=tier==='auto'?'Auto':label+'档';
+      const options=models.map(model=>'<option value="'+model.key+'" '+(slots[tier]===model.key?'selected':'')+'>'+esc(model.provider+' / '+model.name)+'</option>').join('');
+      const fallback=tier==='auto'?'':'<option value="">未指定</option>';
+      const selector='<select data-assignment="'+tier+'" aria-label="'+title+' 模型" '+(models.length?'':'disabled')+'>'+(models.length?fallback+options:'<option>没有可用模型</option>')+'</select>';
+      return '<div class="assignment"><div><strong>'+title+'</strong><small>'+esc(tier==='auto'?'网页未指定模型时使用':tier)+'</small></div>'+selector+'</div>';
+    }).join('');
+    return '<div class="intro between panel-heading"><div><h1>模型分配</h1><p class="sub">未分配的档位使用最近的已配置档位，等距优先较低档。</p></div>'+button('＋ 添加模型','add','primary')+'</div><div class="assignments">'+rows+'</div>';
+  }
+  function providerPanel(provider){
+    const models = shownModels();
+    const total = provider.models.length;
+    const primaryAction=provider.autoRefresh?button('刷新模型','refresh-provider'):button('＋ 添加模型','add','primary');
+    const bulkDelete=!provider.autoRefresh&&total?button('批量删除','select-models','text-button'):'';
+    const actions=modelSelection
+      ? button('取消','cancel-selection','text-button')+'<button type="button" class="batch-delete" data-action="delete-selected" disabled>删除选中</button>'
+      : bulkDelete+button('编辑','provider-edit-'+providers.indexOf(provider),'text-button')+primaryAction;
+    const heading='<div class="intro between panel-heading"><div><div class="row provider-title"><h1>'+esc(provider.name)+'</h1><small data-provider-status role="status"></small></div><div class="error" data-provider-error role="alert"></div></div><div class="row panel-actions">'+actions+'</div></div>';
+    const filter = total>=6||search ? '<input class="ledger-search" name="library-search" type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" value="'+esc(search)+'">' : '';
+    const impact=modelSelection?'<div class="delete-impact" data-delete-impact role="status"></div>':'';
+    const columns=modelSelection
+      ? '<div class="ledger-head"><label class="pick" for="md-select-all"><input id="md-select-all" type="checkbox" data-pick-all></label><div class="select-all-label"><label for="md-select-all">'+(search?'全选筛选结果':'全选')+'</label><span>模型名称 / ID</span></div></div>'
+      : '<div class="ledger-head"><span>模型名称 / ID</span></div>';
+    const rows = models.map(model=>{
+      const name = esc(model.name);
+      const chip = assignedTiers(model.key,slots).map(([,label])=>'<span class="tier-chip">'+label+'档</span>').join('');
+      const pick = modelSelection ? '<label class="pick"><input type="checkbox" data-pick="'+model.key+'" aria-label="选中 '+name+'"></label>' : '';
+      return '<div class="ledger-row">'+pick+'<div class="row model-info"><span aria-hidden="true" class="avatar '+(model.provider==='DeepSeek'?'ds':'')+'">'+esc(model.provider.slice(0,1))+'</span><div><div class="model-title">'+(modelSelection||provider.autoRefresh?'<strong>'+name+'</strong>':button(name,'model-edit-'+model.key,'text-button'))+chip+'</div><small>'+esc(model.id)+'</small></div></div></div>';
+    }).join('');
+    const emptyText=total?'找不到匹配的模型。':provider.autoRefresh?'还没有模型。刷新后会加入返回的模型。':'还没有模型。可以点击「添加模型」。';
+    return heading+'<div class="ledger'+(modelSelection?' selecting':'')+'">'+filter+impact+(rows?columns+rows:'<div class="empty-library">'+emptyText+'</div>')+'</div>';
+  }
+  function overview(){
+    const provider=tabProvider();
+    return tabBar()+'<section role="tabpanel" id="md-panel" aria-labelledby="md-tab-'+activeTab+'">'+(provider?providerPanel(provider):routingPanel())+'</section>';
+  }
+  function modelForm(model){
+    const availableProviders=providers.map((provider,index)=>({provider,index})).filter(({provider})=>!provider.autoRefresh);
+    const providerField = model ? '<div class="field dialog-note">服务商　'+esc(model.provider)+'</div>' :
+      '<label class="field">服务商<select required name="provider">'+availableProviders.map(({provider,index})=>'<option value="'+index+'" '+(index===lastProvider?'selected':'')+'>'+esc(provider.name)+'</option>').join('')+'</select></label>';
+    const test = model ? '<div class="dialog-note">'+button('测试模型','test-model')+' <small>发送一条测试请求，实际调用可能计费。</small><div data-test-status role="status"></div></div>' : '';
+    const load = model ? '' : '<div class="discovery-actions">'+button('加载模型列表','load-models')+'</div>'+catalogTable(true);
+    return '<form id="md-model" data-key="'+(model?.key||'')+'">'+providerField+
+      load+'<label class="field">'+(model?'模型 ID':'手动填写模型 ID')+'<input name="model" required value="'+esc(model?.id||'')+'" '+(model?'readonly':'')+' placeholder="输入服务商提供的模型 ID" autocomplete="off"></label><details '+(model?'open':'')+'><summary>更多选项</summary><label class="field">显示名称<input name="nickname" value="'+esc(model?.name||'')+'" placeholder="默认使用模型 ID"></label>'+
+      '<label class="field">接口地址覆盖<input name="override" type="url" value="'+esc(model?.override||'')+'" placeholder="留空以继承服务商地址"></label>'+
+      '<label class="check"><input type="checkbox" name="tools" '+(model?.toolCalling?'checked':'')+'>工具调用</label><label class="check"><input type="checkbox" name="vision" '+(model?.vision?'checked':'')+'>图像输入</label></details>'+test+
+      '<p class="error" role="alert"></p><div class="actions">'+button('取消','close')+'<button class="primary" type="submit">'+(model?'保存模型':'添加模型')+'</button></div></form>';
+  }
+  function providerForm(index){
+    const provider=providers[index];
+    return '<form id="md-provider" data-provider-index="'+(provider?index:'')+'"><label class="field">服务商名称<input required name="serviceName" value="'+esc(provider?.name||'')+'" placeholder="例如 OpenAI"></label>'+
+      '<label class="field">接口协议<select name="protocol"><option>OpenAI Chat Completions</option><option '+(provider?.protocol==='Anthropic Messages'?'selected':'')+'>Anthropic Messages</option></select></label>'+
+      '<label class="field">API 基础地址<input type="url" required name="endpoint" value="'+esc(provider?.url||'')+'" placeholder="https://api.openai.com/v1"></label>'+
+      '<label class="field">'+(provider?'更换 API Key':'API Key')+'<input name="sampleKey" type="password" autocomplete="off" placeholder="'+(provider?'已配置，留空保留':'仅填写示例密钥')+'"></label>'+
+      '<div class="discovery-actions"><label class="check" data-auto-refresh hidden><input type="checkbox" name="autoRefresh" '+(provider?.autoRefresh?'checked':'')+'> 自动更新</label>'+button('检测模型','detect-models')+'</div>'+
+      catalogTable()+
+      '<p class="error" role="alert"></p><div class="actions provider-actions">'+(provider?button('删除服务商','provider-delete','batch-delete'):'<span></span>')+'<div class="row">'+button('取消','close')+'<button class="primary" type="submit">保存服务商</button></div></div></form>';
+  }
+  function catalogTable(manual=false){
+    const add=manual?'<div class="popup-actions" style="padding:8px 10px">'+button('添加所选模型','add-selected-models')+'</div>':'';
+    return '<div class="catalog-result" data-catalog-status role="status"></div><div class="catalog-results" data-catalog hidden><table class="catalog-list" aria-label="检测到的模型"><thead><tr><th scope="col"><label class="check"><input type="checkbox" data-import-all> 全选</label></th><th scope="col">模型名</th></tr></thead><tbody data-catalog-list></tbody></table>'+add+'</div>';
+  }
+  function showProvider(index){
+    openDialog(providers[index]?'编辑服务商':'添加服务商',providerForm(index));
+    const form=dialog.querySelector('#md-provider');
+    const provider=providers[index];
+    form.sampleResults=provider?.autoRefresh?provider.catalog??null:null;
+    form.imports=new Set();
+    updateEndpointPlaceholder(form);
+    refreshCatalog(form);
+  }
+  function updateEndpointPlaceholder(form){
+    const anthropic=form.elements.protocol.value==='Anthropic Messages';
+    form.elements.endpoint.placeholder=anthropic?'https://api.anthropic.com/v1':'https://api.openai.com/v1';
+  }
+  function newModelIds(provider,ids){
+    const existing=new Set(provider?.models.map(model=>model.id));
+    return [...new Set(ids)].filter(id=>!existing.has(id));
+  }
+  function catalogProvider(form){
+    return providers[form.elements.provider?.value??form.dataset.providerIndex];
+  }
+  function modelsToImport(form){
+    const ids=form.elements.autoRefresh?.checked?form.sampleResults??[]:form.imports;
+    return newModelIds(catalogProvider(form),ids);
+  }
+  function addCatalogModels(provider,ids){
+    for(const id of ids)provider.models.push({key:'model-'+nextModelKey++,id,name:id});
+    repairAssignments(slots,allModels());
+  }
+  function syncImportSelection(form){
+    const selectable=[...form.querySelectorAll('[data-import]:enabled')];
+    for(const input of selectable)input.checked=form.imports.has(input.value);
+    const count=selectable.filter(input=>input.checked).length;
+    const selectAll=form.querySelector('[data-import-all]');
+    selectAll.disabled=!selectable.length;
+    selectAll.checked=count>0&&count===selectable.length;
+    selectAll.indeterminate=count>0&&count<selectable.length;
+    const imports=modelsToImport(form).length;
+    const add=form.querySelector('[data-action=add-selected-models]');
+    if(add){
+      add.disabled=imports===0;
+      add.textContent=imports?'添加所选模型（'+imports+'）':'添加所选模型';
+    }else{
+      const save=form.querySelector('[type=submit]');
+      if(form.elements.autoRefresh.checked&&form.sampleResults!==null)save.textContent='保存';
+      else save.textContent=imports?'保存并添加 '+imports+' 个模型':'保存服务商';
+    }
+  }
+  function refreshCatalog(form){
+    const provider=catalogProvider(form);
+    const autoRefresh=form.elements.autoRefresh?.checked;
+    const rows=(form.sampleResults??[]).map(id=>{
+      const exists=provider?.models.some(model=>model.id===id);
+      return '<tr><td><input type="checkbox" data-import value="'+esc(id)+'" aria-label="选择 '+esc(id)+'" '+(exists?'checked disabled':'')+'></td><td>'+esc(id)+(exists?'<small>已添加</small>':'')+'</td></tr>';
+    });
+    const toggle=form.querySelector('[data-auto-refresh]');
+    if(toggle)toggle.hidden=form.sampleResults===null;
+    form.querySelector('[data-catalog]').hidden=form.sampleResults===null||autoRefresh;
+    form.querySelector('[data-catalog-list]').innerHTML=rows.join('')||'<tr><td colspan="2">模型目录为空。</td></tr>';
+    syncImportSelection(form);
+  }
+  function resetCatalog(form){
+    clearTimeout(form.detectionTimer);
+    form.querySelector('[data-action=detect-models],[data-action=load-models]').disabled=false;
+    form.sampleResults=null;
+    form.imports.clear();
+    if(form.elements.autoRefresh)form.elements.autoRefresh.checked=false;
+    form.querySelector('[data-catalog-status]').textContent='';
+    refreshCatalog(form);
+  }
+  function connectionInput(form){
+    const provider=providers[form.dataset.providerIndex];
+    const url=httpUrl(form.elements.endpoint.value);
+    const error=form.querySelector('.error');
+    error.textContent='';
+    if(!url){error.textContent='请输入有效的 HTTP 或 HTTPS 接口地址。';return null}
+    const sameOrigin=provider&&httpUrl(provider.url)?.origin===url.origin;
+    if(!sameOrigin&&!form.elements.sampleKey.value.trim()){
+      error.textContent='请为此地址填写示例 API Key。';return null;
+    }
+    return url;
+  }
+  function detectModels(trigger){
+    const form=trigger.form;
+    const manual=trigger.dataset.action==='load-models';
+    const provider=catalogProvider(form);
+    if(manual&&(!provider||provider.autoRefresh))return;
+    const url=manual?httpUrl(provider.url):connectionInput(form);
+    if(!url)return;
+    clearTimeout(form.detectionTimer);
+    const status=form.querySelector('[data-catalog-status]');
+    trigger.disabled=true;
+    const toggle=form.querySelector('[data-auto-refresh]');
+    if(toggle)toggle.hidden=true;
+    form.querySelector('[data-catalog]').hidden=true;
+    status.textContent=manual?'正在加载模型列表…':'正在检测模型…';
+    status.classList.remove('error');
+    const outcome=scenario;
+    form.detectionTimer=setTimeout(()=>{
+      trigger.disabled=false;
+      if(!form.isConnected||!dialog.open)return;
+      if(connectionErrors[outcome]){
+        form.sampleResults=null;
+        form.imports.clear();
+        status.textContent=manual&&outcome==='unsupported'?'服务商未提供模型列表接口。可以手动填写模型 ID。':connectionErrors[outcome];
+        status.classList.add('error');
+        refreshCatalog(form);
+        return;
+      }
+      form.sampleResults=catalogFor(url,manual?provider.protocol:form.elements.protocol.value,outcome);
+      for(const id of form.imports)if(!form.sampleResults.includes(id))form.imports.delete(id);
+      status.textContent='';
+      refreshCatalog(form);
+    },350);
+  }
+  function catalogFor(url,protocol,outcome){
+    if(outcome==='empty')return [];
+    return sampleCatalogs[url.hostname]||(protocol==='Anthropic Messages'?sampleCatalogs['api.anthropic.com']:['example-chat','example-reasoning']);
+  }
+  function updateProviderStatus(){
+    const provider=tabProvider();
+    const status=root.querySelector('[data-provider-status]');
+    if(!provider||!status)return;
+    const updated=provider.refreshedAt?new Date(provider.refreshedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'}):'';
+    status.textContent=provider.autoRefresh?(provider.refreshing?'正在刷新…':updated?'上次成功刷新 '+updated:''):'';
+    root.querySelector('[data-provider-error]').textContent=provider.refreshError||'';
+    const refresh=root.querySelector('[data-action=refresh-provider]');
+    if(refresh)refresh.disabled=Boolean(provider.refreshing);
+  }
+  function refreshProvider(provider){
+    if(!provider?.autoRefresh||provider.refreshing)return;
+    provider.refreshing=true;
+    provider.nextRefresh=Date.now()+hour;
+    updateProviderStatus();
+    const outcome=scenario;
+    const url=httpUrl(provider.url);
+    const protocol=provider.protocol;
+    const revision=provider.connectionRevision;
+    setTimeout(()=>{
+      if(provider.connectionRevision!==revision||!provider.autoRefresh)return;
+      provider.refreshing=false;
+      provider.refreshError=connectionErrors[outcome]||'';
+      if(!provider.refreshError){
+        const catalog=catalogFor(url,protocol,outcome);
+        provider.catalog=catalog;
+        provider.refreshedAt=Date.now();
+        const additions=newModelIds(provider,catalog);
+        addCatalogModels(provider,additions);
+        if(additions.length&&view==='models'&&(tabProvider()===provider||activeTab==='modora'))render();
+      }
+      updateProviderStatus();
+    },350);
+  }
+  function refreshDueProviders(){
+    for(const provider of providers){
+      if(provider.autoRefresh&&Date.now()>=provider.nextRefresh)refreshProvider(provider);
+    }
+  }
+  function confirmProviderDeletion(index){
+    const provider=providers[index];
+    const removed=new Set(provider.models.map(model=>model.key));
+    const remaining=allModels().filter(model=>!removed.has(model.key));
+    const next={...slots};
+    repairAssignments(next,remaining);
+    const impact=removalImpact(next,remaining);
+    openDialog('删除服务商？','<p>'+esc(provider.name)+' 的连接、密钥和 '+removed.size+' 个模型将一起删除。</p>'+
+      (impact.length?'<p class="dialog-note">'+esc(impact.join(' · '))+'</p>':'')+
+      '<div class="actions">'+button('返回','provider-edit-'+index)+button('确认删除','provider-remove-'+index,'batch-delete')+'</div>');
+  }
+  function sitePage(){
+    return '<div class="intro between"><div><h1>网站授权</h1><p class="sub">网站首次调用模型 API 时会请求授权。</p></div><button class="primary plus" data-action="site-add" aria-label="手动添加网站" title="手动添加网站">＋</button></div>'+
+      '<h2 style="margin-top:25px">长期允许的网站</h2>'+
+      (Array.from(sites).map(site=>'<div class="site between"><div>'+(site===fileScope?'<strong>本地文件</strong>　<code>file://</code><br><small>所有本地文件 · 需在扩展详情中开启“允许访问文件网址”</small>':esc(site))+'</div><button type="button" data-remove="'+esc(site)+'">撤销</button></div>').join('')||'<p class="site sub">尚无长期授权的网站。</p>');
+  }
+  function websiteForm(){
+    return '<form id="md-origin"><label class="field">网站地址<input autofocus name="origin" inputmode="url" required placeholder="https://example.com 或 file://"></label><p class="sub" data-scope aria-live="polite">授权范围包含同一来源下的所有页面。</p><p class="error" role="alert"></p><div class="actions">'+button('取消','close')+'<button type="submit" class="primary">始终允许</button></div></form>';
+  }
+  function openDialog(title,content){
+    hideToast();
+    dialog.innerHTML='<div class="between"><h2 id="md-title">'+title+'</h2><button type="button" class="close" data-action="close" aria-label="关闭">×</button></div>'+content;
+    if(!dialog.open)dialog.showModal();
+    dialog.querySelector('input[name=model],input[name=origin],input[name=serviceName]')?.focus();
+  }
+  function promptFirstProvider(){
+    openDialog('还没有添加服务商',
+      '<p>现在添加一个服务商？</p><div class="actions">'+button('取消','close')+button('确定','provider-add','primary')+'</div>');
+  }
+  function browserPage(){
+    const granted = sites.has(activeScope()) || temporary;
+    return '<div class="browser"><select name="location" aria-label="示例页面地址"><option value="web">https://notes.example.com</option><option value="file" '+(localFile?'selected':'')+'>file:///notes.html</option></select><button data-action="toggle" aria-label="Modora 扩展菜单">m</button></div>'+
+      '<div class="demo"><section><h2>工作笔记</h2><label class="field">笔记内容<textarea name="note" rows="4">'+esc(note)+'</textarea></label><label class="field">请求档位<select name="request-tier">'+[['auto','Auto'],...tiers].map(([tier,label])=>'<option value="'+tier+'" '+(tier===requestedTier?'selected':'')+'>'+label+(tier==='auto'?'':'档')+'</option>').join('')+'</select></label><div class="row"><button class="primary" data-action="call" '+(pending?'disabled':'')+'>生成摘要</button><button data-action="list-models" '+(pending?'disabled':'')+'>查看模型列表</button></div><div class="demo-output" role="status">'+esc(output)+'</div>'+(listResult?'<pre class="response-json">'+esc(JSON.stringify(listResult,null,2))+'</pre>':'')+'</section>'+
+      (popupOpen?'<aside class="popup"><div class="between">'+brand+'<span class="pill">扩展窗口</span></div><h2>'+(granted?'已授权':localFile?'允许本地文件使用模型？':'允许此网站使用模型？')+'</h2><strong>'+esc(localFile?'file:///notes.html':origin)+'</strong><p style="margin:12px 0">'+(granted?'此页面可以调用已配置的模型。':'此页面的脚本将能查看并调用你配置的模型，调用可能产生费用。')+'</p>'+
+      (granted?button('撤销授权','revoke'):'<label class="field">有效期<select name="duration"><option value="tab">仅此标签页</option><option value="always">'+(localFile?'始终允许所有本地文件':'始终允许此网站')+'</option></select></label><div class="popup-actions">'+button('拒绝','dismiss','link')+button('允许','grant','primary')+'</div>')+
+      '<footer>'+(granted?button('管理模型　↗','manage-models','link'):'')+button('管理授权　↗','sites','link')+'</footer></aside>':'')+'</div>';
+  }
+  function completedCall(){
+    if(queuedCall==='list-models'){
+      listResult=providers.map(provider=>({
+        id:provider.id,name:provider.name,vendor:provider.id==='openai'||provider.id==='deepseek'?provider.id:'customendpoint',
+        apiType:provider.protocol==='Anthropic Messages'?'anthropic-messages':'chat-completions',
+        models:provider.models.filter(model=>model.enabled!==false).map(model=>({id:model.id,name:model.name,toolCalling:Boolean(model.toolCalling),vision:Boolean(model.vision)}))
+      }));
+      return 'llm.list() · '+listResult.length+' 个服务商';
+    }
+    const model=resolveTier(queuedTier,slots,allModels())?.model;
+    return model?'示例调用已完成 · '+model.name:'还没有可用模型。请先在模型库添加模型。';
+  }
+  function render(){
+    const scroll=surface.querySelector('.tabs')?.scrollLeft;
+    root.querySelector('[data-view=models]').setAttribute('aria-pressed',String(view!=='popup'));
+    root.querySelector('[data-view=popup]').setAttribute('aria-pressed',String(view==='popup'));
+    if(view==='popup'){surface.innerHTML=browserPage();return}
+    surface.innerHTML='<header class="bar">'+brand+'<nav class="nav" aria-label="设置"><button data-action="models" '+(view!=='sites'?'aria-current="page"':'')+'>模型库</button><button data-action="sites" '+(view==='sites'?'aria-current="page"':'')+'>网站授权</button></nav></header><main>'+(view==='sites'?sitePage():overview())+'</main>';
+    if(view==='models'){
+      if(scroll!==undefined)surface.querySelector('.tabs').scrollLeft=scroll;
+      if(modelSelection)syncSelection();
+      updateProviderStatus();
+    }
+  }
+  function navigate(next) {modelSelection=null;view=next;hideToast();render()}
+  function refreshLibrarySearch(input){
+    const position=input.selectionStart;
+    render();
+    const replacement=root.querySelector('[name=library-search]');
+    replacement?.focus({preventScroll:true});
+    if(position!==null)replacement?.setSelectionRange(position,position);
+  }
+  function syncSelection(){
+    const picks = [...root.querySelectorAll('[data-pick]')];
+    const visibleKeys=new Set(picks.map(pick=>pick.dataset.pick));
+    for(const key of modelSelection)if(!visibleKeys.has(key))modelSelection.delete(key);
+    for(const pick of picks)pick.checked=modelSelection.has(pick.dataset.pick);
+    const visibleCount = picks.filter(pick=>pick.checked).length;
+    const selectAll = root.querySelector('[data-pick-all]');
+    if(selectAll){
+      selectAll.checked=visibleCount>0&&visibleCount===picks.length;
+      selectAll.indeterminate=visibleCount>0&&visibleCount<picks.length;
+    }
+    const batch = root.querySelector('[data-action="delete-selected"]');
+    batch.disabled=visibleCount===0;
+    batch.textContent=visibleCount?'删除选中（'+visibleCount+'）':'删除选中';
+    const remaining=allModels().filter(model=>!modelSelection.has(model.key));
+    const next={...slots};
+    repairAssignments(next,remaining);
+    root.querySelector('[data-delete-impact]').textContent=visibleCount?removalImpact(next,remaining).join(' · '):'';
+  }
+  function endSelection(){
+    modelSelection=null;
+    render();
+    (root.querySelector('[data-action="select-models"]')||root.querySelector('[data-action="add"]'))?.focus({preventScroll:true});
+  }
+  function deleteSelected(){
+    const provider=tabProvider();
+    if(!modelSelection?.size||!provider||provider.autoRefresh)return;
+    const previousCount=provider.models.length;
+    provider.models=provider.models.filter(model=>!modelSelection.has(model.key));
+    const count=previousCount-provider.models.length;
+    repairAssignments(slots,allModels());
+    if(!shownModels().length)search='';
+    endSelection();
+    if(count)showToast('已删除 '+count+' 个模型');
+  }
+  function selectTab(id,focus=false){
+    if(activeTab!==id){modelSelection=null;search=''}
+    activeTab=id;
+    render();
+    const tab=root.querySelector('[aria-selected=true][data-tab]');
+    const strip=tab.parentElement;
+    const left=tab.getBoundingClientRect().left-strip.getBoundingClientRect().left;
+    if(left<0)strip.scrollLeft+=left;
+    if(left+tab.offsetWidth>strip.clientWidth)strip.scrollLeft+=left+tab.offsetWidth-strip.clientWidth;
+    if(focus)tab.focus({preventScroll:true});
+  }
+  root.addEventListener('keydown',event=>{
+    const current=event.target.closest('[data-tab]');
+    if(!current)return;
+    const tabs=['modora',...providers.map(provider=>provider.id)];
+    const index=tabs.indexOf(current.dataset.tab);
+    const next={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+    if(next===undefined)return;
+    event.preventDefault();
+    selectTab(tabs[next],true);
+  });
+  root.addEventListener('click', event=>{
+    const target=event.target.closest('button');
+    if(!target)return;
+    if(target.dataset.tab){selectTab(target.dataset.tab,true);return}
+    if(target.dataset.remove){sites.delete(target.dataset.remove);rememberSites();if(target.dataset.remove===activeScope())temporary=false;render();showToast('已撤销授权');return}
+    const action=target.dataset.view||target.dataset.action;
+    if(!action)return;
+    if(action==='close'){dialog.close();return}
+    if(action==='manage-models'){activeTab='modora';navigate('models');return}
+    if(action==='site-add'){openDialog('手动添加网站',websiteForm());return}
+    if(action==='provider-add'){showProvider();return}
+    if(action==='refresh-provider'){refreshProvider(tabProvider());return}
+    if(action.startsWith('provider-edit-')){showProvider(Number(action.slice(14)));return}
+    if(action==='provider-delete'){confirmProviderDeletion(Number(target.form.dataset.providerIndex));return}
+    if(action.startsWith('provider-remove-')){
+      const [removed]=providers.splice(Number(action.slice(16)),1);
+      removed.connectionRevision=(removed.connectionRevision||0)+1;
+      lastProvider=0;
+      activeTab='modora';
+      search='';
+      repairAssignments(slots,allModels());
+      dialog.close();navigate('models');showToast('服务商已删除');return;
+    }
+    if(action==='add'){
+      if(!providers.length){promptFirstProvider();return}
+      if(providers.every(provider=>provider.autoRefresh)){
+        openDialog('添加模型','<p>现有服务商均通过自动更新加入模型。要手动添加模型，可以先添加一个手动服务商。</p><div class="actions">'+button('取消','close')+button('添加服务商','provider-add','primary')+'</div>');
+        return;
+      }
+      if(tabProvider())lastProvider=providers.indexOf(tabProvider());
+      openDialog('添加模型',modelForm());
+      const form=dialog.querySelector('#md-model');
+      form.imports=new Set();
+      form.sampleResults=null;
+      return;
+    }
+    if(action.startsWith('model-edit-')){
+      const model=allModels().find(item=>item.key===action.slice(11));
+      if(!model||providers[model.providerIndex].autoRefresh)return;
+      openDialog('编辑模型',modelForm(model));return;
+    }
+    if(action==='detect-models'||action==='load-models'){detectModels(target);return}
+    if(action==='add-selected-models'){
+      const form=target.form;
+      const provider=catalogProvider(form);
+      if(!provider||provider.autoRefresh)return;
+      const imports=modelsToImport(form);
+      if(!imports.length)return;
+      addCatalogModels(provider,imports);
+      lastProvider=providers.indexOf(provider);
+      dialog.close();selectTab(provider.id);showToast('已添加 '+imports.length+' 个模型');return;
+    }
+    if(action==='test-model'){
+      const form=target.form;
+      const status=form.querySelector('[data-test-status]');
+      if(form.elements.override.value&&!httpUrl(form.elements.override.value)){status.textContent='请输入有效的接口地址。';return}
+      target.disabled=true;
+      status.textContent='正在测试模型…';
+      const outcome=scenario;
+      setTimeout(()=>{
+        if(!form.isConnected||!dialog.open)return;
+        target.disabled=false;
+        status.textContent=outcome==='key'||outcome==='network'||outcome==='permission'?connectionErrors[outcome]:'示例测试成功，模型返回了响应。';
+      },350);
+      return;
+    }
+    if(action==='select-models'){
+      const provider=tabProvider();
+      if(!provider?.models.length||provider.autoRefresh)return;
+      modelSelection=new Set();
+      hideToast();render();root.querySelector('[data-pick-all]')?.focus({preventScroll:true});return;
+    }
+    if(action==='delete-selected'){deleteSelected();return}
+    if(action==='cancel-selection'){endSelection();return}
+    if(['popup','models','sites'].includes(action)){navigate(action);return}
+    if(action==='call'||action==='list-models'){
+      listResult=null;
+      if(denied&&!temporary&&!sites.has(activeScope())){
+        output='当前页面已拒绝授权。可从 Modora 工具栏菜单重新授权。';render();return;
+      }
+      pending=!(temporary||sites.has(activeScope()));
+      queuedTier=requestedTier;
+      queuedCall=action;
+      popupOpen=pending&&scenario!=='blocked';
+      output=pending?(popupOpen?'正在等待网站授权…':'请打开 Modora 工具栏菜单完成授权。'):completedCall();
+      if(pending)callTimer=setTimeout(()=>{
+        pending=false;popupOpen=false;output='等待授权超时。可从工具栏授权后重试。';
+        if(view==='popup')render();
+      },45000);
+    }
+    if(action==='toggle'){popupOpen=!popupOpen;if(pending&&!popupOpen){clearTimeout(callTimer);pending=false;output='授权窗口已关闭，本次调用已取消。'}}
+    if(action==='dismiss'){clearTimeout(callTimer);popupOpen=false;denied=true;if(pending)output='已拒绝授权，本次调用已结束。';pending=false}
+    if(action==='grant'){
+      clearTimeout(callTimer);
+      if(root.querySelector('[name=duration]').value==='always'){sites.add(activeScope());rememberSites()}else temporary=true;
+      if(pending)output=completedCall();
+      denied=false;
+      pending=false;popupOpen=false;
+    }
+    if(action==='revoke'){temporary=false;sites.delete(activeScope());rememberSites()}
+    render();
+  });
+  function httpUrl(value){
+    try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?url:null}catch{return null}
+  }
+  function authorizationScope(value){
+    return value.trim()===fileScope ? fileScope : httpUrl(value)?.origin;
+  }
+  root.addEventListener('input',event=>{
+    const input=event.target;
+    if(input.name==='note')note=input.value;
+    if(input.name==='library-search'){search=input.value;refreshLibrarySearch(input)}
+    if(['endpoint','sampleKey'].includes(input.name)){
+      resetCatalog(input.form);
+    }
+    if(input.name==='origin'){
+      const scope=authorizationScope(input.value);
+      dialog.querySelector('[data-scope]').textContent=scope===fileScope?'将允许所有本地文件查看并调用模型。':scope?'将允许 '+scope+' 下的所有页面查看并调用模型。':'授权范围包含同一来源下的所有页面。';
+    }
+  });
+  root.addEventListener('change',event=>{
+    const input=event.target;
+    if(input.name==='scenario')scenario=input.value;
+    if(input.name==='request-tier')requestedTier=input.value;
+    if(input.name==='provider')resetCatalog(input.form);
+    if(input.name==='protocol'){
+      updateEndpointPlaceholder(input.form);resetCatalog(input.form);
+    }
+    if(input.name==='autoRefresh')refreshCatalog(input.form);
+    if(input.hasAttribute('data-import-all')){
+      input.form.imports=new Set(input.checked?[...input.form.querySelectorAll('[data-import]:enabled')].map(model=>model.value):[]);
+      syncImportSelection(input.form);
+    }
+    if(input.hasAttribute('data-import')){
+      if(input.checked)input.form.imports.add(input.value);
+      else input.form.imports.delete(input.value);
+      syncImportSelection(input.form);
+    }
+    if(input.name==='location'){
+      clearTimeout(callTimer);
+      localFile=input.value==='file';pending=false;denied=false;popupOpen=false;output='';listResult=null;temporary=false;render();
+    }
+    if(input.dataset.assignment){
+      slots[input.dataset.assignment]=input.value;
+      showToast('模型分配已保存');
+      return;
+    }
+    if(!modelSelection)return;
+    if(input.hasAttribute('data-pick-all')){
+      for(const model of shownModels()){
+        if(input.checked)modelSelection.add(model.key);
+        else modelSelection.delete(model.key);
+      }
+      syncSelection();
+    }
+    if(input.dataset.pick){
+      if(input.checked)modelSelection.add(input.dataset.pick);
+      else modelSelection.delete(input.dataset.pick);
+      syncSelection();
+    }
+  });
+  root.addEventListener('submit',event=>{
+    event.preventDefault();
+    const form=event.target, data=new FormData(form);
+    const error=message=>{form.querySelector('.error').textContent=message};
+    if(form.id==='md-origin'){
+      const scope=authorizationScope(data.get('origin'));if(!scope)return error('请输入 HTTP、HTTPS 网站地址或 file://。');
+      if(sites.has(scope))return error('此来源已有长期授权。');
+      sites.add(scope);rememberSites();dialog.close();render();showToast('已授权 '+scope);return;
+    }
+    if(form.id==='md-provider'){
+      const name=data.get('serviceName').trim();if(!name)return error('请输入服务商名称。');
+      const endpoint=connectionInput(form);
+      if(!endpoint)return;
+      const existing=providers[form.dataset.providerIndex];
+      const provider=existing||{id:'provider-'+nextProviderKey++,models:[]};
+      const imports=modelsToImport(form);
+      const protocol=data.get('protocol');
+      const connectionChanged=provider.url!==endpoint.href||provider.protocol!==protocol||Boolean(data.get('sampleKey').trim());
+      if(connectionChanged){
+        provider.connectionRevision=(provider.connectionRevision||0)+1;
+        provider.refreshing=false;
+        provider.refreshError='';
+        provider.catalog=null;
+        provider.refreshedAt=null;
+      }
+      const autoRefresh=form.sampleResults!==null?data.has('autoRefresh'):!connectionChanged&&Boolean(provider.autoRefresh);
+      if(!autoRefresh){
+        if(provider.refreshing)provider.connectionRevision=(provider.connectionRevision||0)+1;
+        provider.refreshing=false;
+        provider.refreshError='';
+      }
+      Object.assign(provider,{name,protocol,url:endpoint.href,autoRefresh,nextRefresh:Date.now()+hour});
+      if(form.sampleResults!==null){
+        provider.catalog=form.sampleResults;
+        provider.refreshedAt=Date.now();
+      }
+      if(!existing)providers.push(provider);
+      lastProvider=providers.indexOf(provider);
+      addCatalogModels(provider,imports);
+      const count=imports.length;
+      activeTab=provider.id;search='';
+      dialog.close();navigate('models');selectTab(provider.id);showToast(!autoRefresh&&count?'已保存服务商并添加 '+count+' 个模型':'服务商已保存');return;
+    }
+    const id=data.get('model').trim();
+    if(!id)return error('请输入模型 ID。');
+    const existing=allModels().find(model=>model.key===form.dataset.key);
+    const providerIndex=existing?.providerIndex??Number(data.get('provider'));
+    const provider=providers[providerIndex];
+    if(!provider)return error('请先添加服务商。');
+    if(provider.autoRefresh)return error('该服务商通过自动更新管理模型。');
+    const override=data.get('override').trim();
+    if(override&&!httpUrl(override))return error('请输入有效的 HTTP 或 HTTPS 接口地址。');
+    const fields={name:data.get('nickname').trim()||id,override,toolCalling:data.has('tools'),vision:data.has('vision')};
+    if(existing)Object.assign(provider.models.find(model=>model.key===existing.key),fields);
+    else {
+      if(provider.models.some(model=>model.id===id))return error('这个服务商中已有相同的模型 ID。');
+      provider.models.push({key:'model-'+nextModelKey++,id,...fields});
+      repairAssignments(slots,allModels());
+    }
+    lastProvider=providerIndex;
+    activeTab=provider.id;search='';
+    dialog.close();navigate('models');selectTab(provider.id);showToast(existing?'模型已保存':'已添加 '+id);
+  });
+  setInterval(refreshDueProviders,1000);
+  render();
+})();
+</script>

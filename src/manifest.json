@@ -4,27 +4,30 @@
   "version": "0.1.0",
   "description": "为获得授权的网页提供统一的浏览器 LLM API（window.llm）。",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "unlimitedStorage"],
+  "permissions": ["storage", "unlimitedStorage", "alarms", "webNavigation"],
   "optional_host_permissions": ["*://*/*"],
   "background": {
-    "service_worker": "background/service-worker.js"
+    "service_worker": "hosts/webextension/background.js",
+    "type": "module"
   },
-  "options_page": "options/index.html",
+  "options_page": "hosts/webextension/options/index.html",
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content/bridge.js"],
+      "js": ["hosts/webextension/bridge.js"],
       "run_at": "document_start",
       "all_frames": false
-    }
-  ],
-  "web_accessible_resources": [
+    },
     {
-      "resources": ["injection/main-world.js"],
-      "matches": ["<all_urls>"]
+      "matches": ["<all_urls>"],
+      "js": ["hosts/webextension/main-world.js"],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "MAIN"
     }
   ],
   "action": {
-    "default_title": "Modora 设置"
+    "default_title": "Modora",
+    "default_popup": "hosts/webextension/authorization/index.html"
   }
 }

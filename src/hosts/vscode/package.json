@@ -1,0 +1,25 @@
+{
+  "name": "modora-vscode",
+  "displayName": "Modora for VS Code",
+  "description": "Give authorized pages in VS Code's Integrated Browser access to Modora's window.llm API.",
+  "publisher": "longyi-0x0",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.139.1" },
+  "repository": { "type": "git", "url": "https://github.com/longyi-0x0/modora.git" },
+  "type": "module",
+  "main": "./hosts/vscode/extension.js",
+  "files": ["core", "hosts", "skills", "README.md"],
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "enabledApiProposals": ["browser"],
+  "contributes": {
+    "commands": [
+      { "command": "modora.openBrowser", "title": "打开内置浏览器", "category": "Modora" },
+      { "command": "modora.configureModel", "title": "配置模型", "category": "Modora" },
+      { "command": "modora.assignSlot", "title": "分配模型档位", "category": "Modora" },
+      { "command": "modora.authorizeSite", "title": "授权网站", "category": "Modora" },
+      { "command": "modora.revokeSite", "title": "撤销网站授权", "category": "Modora" }
+    ],
+    "chatSkills": [{ "path": "./skills/modora-usage/SKILL.md" }]
+  }
+}

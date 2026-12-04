@@ -3,8 +3,8 @@ name: modora-usage
 description: >-
   Use Modora's window.llm browser API for chat, stream, and model listing on
   authorized web pages. Apply when building AI web prototypes that should call
-  models through the Modora Chrome extension instead of shipping API keys or a
-  backend proxy.
+  models through Modora in Chrome, Edge, Safari, or the VS Code Integrated
+  Browser without shipping API keys or a backend proxy.
 ---
 
 # Modora 网页 LLM 使用
@@ -14,10 +14,12 @@ description: >-
 ## 前置条件
 
 1. 用户已安装 Modora 扩展。
-2. 用户已在扩展设置中配置 Provider、API Key、Model Endpoint，并映射至少一个 Slot（至少 `default`）。
+2. 用户已在扩展设置中配置 Provider、API Key、Model Endpoint，并映射至少一个 Slot（至少 `default`）。VS Code 中用命令 `Modora: 配置模型`，首个可用模型自动分配给 `default`。
 3. 用户已授权当前页面 Origin。
-4. 若调用失败且 `error.code === "SITE_NOT_AUTHORIZED"`，提示用户在 Modora 设置页授权当前 Origin。
-5. 若 `error.code === "HOST_PERMISSION_REQUIRED"`，提示用户在设置页重新添加/保存 Model 以授予 Endpoint 网络权限。
+4. 若 `error.code === "SITE_NOT_AUTHORIZED"`，提示用户在 Modora 设置页授权当前 Origin。VS Code 中用命令 `Modora: 授权网站`。
+5. 若 `error.code === "HOST_PERMISSION_REQUIRED"`，提示用户重新保存模型的服务地址。VS Code 中用命令 `Modora: 配置模型`。
+
+在 VS Code 中，用 `Modora: 打开内置浏览器` 打开 HTTP(S) 网页。若 `window.llm` 未出现，请确认 VS Code 退出后通过 `code --enable-proposed-api=longyi-0x0.modora-vscode` 重新启动。
 
 ## 公开 API
 

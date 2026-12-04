@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" class="modora">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modora 设置</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="surface">
+    <header class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true">m</span>Modora</div>
+      <nav class="nav" aria-label="设置">
+        <button type="button" data-action="models">模型库</button>
+        <button type="button" data-action="sites">网站授权</button>
+      </nav>
+    </header>
+    <main aria-busy="true"></main>
+  </div>
+  <dialog aria-labelledby="dialog-title"></dialog>
+  <div class="feedback" role="status" aria-atomic="true">
+    <span aria-hidden="true">✓</span><span data-message></span>
+  </div>
+  <script type="module" src="index.js"></script>
+</body>
+</html>

@@ -1,0 +1,571 @@
+html.modora {
+  --paper: #fcfcfa;
+  --ink: #182c24;
+  --sub: #53645b;
+  --line: #d7dfd8;
+  --wash: #f0f4ed;
+  --green: #234b3a;
+  --on: #fff;
+  --toast: #21382e;
+  --toast-ink: #fff;
+  --toast-icon: #42634d;
+  --deepseek-bg: #e8f0fb;
+  --deepseek-ink: #345792;
+  --danger: #a62c25;
+  background: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  html.modora {
+    --paper: #1c211e;
+    --ink: #eef4ed;
+    --sub: #b1bfb5;
+    --line: #48544c;
+    --wash: #263329;
+    --green: #b2d5b8;
+    --on: #182c24;
+    --toast: #deecdf;
+    --toast-ink: #172c21;
+    --toast-icon: #bdd4c0;
+    --deepseek-bg: #273944;
+    --deepseek-ink: #b3c9eb;
+    --danger: #ffa59e;
+  }
+}
+.modora body { margin: 0; }
+.modora button:focus-visible, .modora select:focus-visible, .modora input:focus-visible, .modora a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.modora [hidden] { display: none !important; }
+.modora {
+  color-scheme: light dark;
+  color: var(--ink);
+  font: 14px/1.55 "DM Sans","Segoe UI","Microsoft YaHei",sans-serif;
+  container-type: inline-size;
+}
+.modora * { box-sizing: border-box; }
+.modora button,.modora input,.modora select {
+  font: inherit;
+  color: inherit;
+}
+.modora button,.modora summary { cursor: pointer; }
+.modora button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 7px 13px;
+  font-weight: 550;
+}
+.modora button:hover { background: var(--wash); }
+.modora button[aria-pressed=true] {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.modora .surface {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.modora .bar,.modora .nav,.modora .row,.modora .between,.modora .actions,.modora .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.modora .bar {
+  padding: 17px clamp(16px,4cqw,42px);
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+.modora .brand {
+  gap: 9px;
+  font: 600 24px/1.1 Georgia,serif;
+  letter-spacing: -1px;
+}
+.modora .mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--green);
+  color: var(--on);
+  display: inline-grid;
+  place-items: center;
+  font: italic bold 23px Georgia,serif;
+}
+.modora .nav {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.modora .nav button {
+  border: 0;
+  font-size: 13px;
+  background: transparent;
+  color: var(--sub);
+}
+.modora .nav button[aria-current=page] {
+  background: var(--wash);
+  color: var(--green);
+}
+.modora main {
+  padding: clamp(20px,4cqw,42px);
+  max-width: 1050px;
+  margin: auto;
+}
+.modora h1,.modora h2,.modora h3,.modora p {
+  margin: 0;
+  color: inherit;
+}
+.modora h1 {
+  font-size: clamp(25px,3.4cqw,36px);
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -.04em;
+}
+.modora h2 { font-size: 18px; font-weight: 650; }
+.modora h3 { font-size: 15px; }
+.modora .sub,.modora small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.modora .between {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.modora .intro p { margin: 7px 0 0; }
+.modora .primary {
+  background: var(--green);
+  color: var(--on);
+  border-color: var(--green);
+}
+.modora .primary:hover {
+  background: var(--green);
+  filter: brightness(1.12);
+}
+.modora .catalog {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.modora .avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: italic 600 17px Georgia,serif;
+}
+.modora details {
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.modora summary { font-weight: 600; }
+.modora form {
+  max-width: 585px;
+  margin-top: 22px;
+}
+.modora label.field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 13px 0;
+}
+.modora :is(input:not([type=checkbox],[type=radio]),select) {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 9px 11px;
+  min-width: 0;
+  width: 100%;
+}
+.modora .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 10px 4px 0;
+}
+.modora .actions {
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.modora .feedback {
+  position: fixed;
+  z-index: 5;
+  bottom: max(18px,env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translate(-50%,6px);
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--toast);
+  color: var(--toast-ink);
+  box-shadow: 0 4px 18px #14291f32;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease,transform .16s ease;
+}
+.modora .feedback.visible {
+  opacity: 1;
+  transform: translate(-50%,0);
+}
+.modora .feedback span:first-child {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--toast-icon);
+}
+@media (prefers-reduced-motion: reduce) {
+  .modora .feedback { transition: none; }
+}
+.modora .note h2 { font: 28px Georgia,serif; }
+.modora .popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.modora .site {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.modora .error { color: var(--danger); }
+@container (max-width: 550px) {
+  .modora .bar { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+}
+
+.modora .tabbar {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.modora .tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.modora .tabs button {
+  flex: none;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sub);
+  padding: 10px 12px;
+  border-bottom: 2px solid transparent;
+}
+.modora .tabs [aria-selected=true] {
+  border-bottom-color: var(--green);
+  color: var(--green);
+  font-weight: 650;
+}
+.modora .tab-refresh {
+  margin-left: 5px;
+  color: var(--green);
+  font-size: 12px;
+}
+.modora .tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.modora .tab-actions button {
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.modora .tab-actions .icon-action {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.modora .add-icon {
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1;
+}
+.modora .panel-heading { align-items: flex-start; }
+.modora .panel-heading h1 {
+  font-size: clamp(22px,3cqw,30px);
+  overflow-wrap: anywhere;
+}
+.modora .panel-heading .row { flex-wrap: wrap; }
+.modora .panel-actions { gap: 8px; }
+.modora .panel-actions .text-button { padding: 7px 8px; }
+.modora .assignments { margin-top: 18px; }
+.modora .assignment {
+  display: grid;
+  grid-template-columns: minmax(100px,.6fr) minmax(0,1.5fr);
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px;
+}
+.modora .assignment small,.modora .assignment span { overflow-wrap: anywhere; }
+.modora .assignment small { display: block; }
+.modora .provider-title {
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+.modora [data-provider-error] { font-size: 13px; }
+.modora .ledger { margin-top: 26px; }
+.modora .intro .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modora .ledger-head,.modora .ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+}
+.modora .ledger.selecting :is(.ledger-head,.ledger-row) { grid-template-columns: 24px minmax(0,1fr); }
+.modora .batch-delete { color: var(--danger); }
+.modora button:disabled {
+  opacity: .48;
+  cursor: default;
+  background: var(--paper);
+}
+.modora .ledger input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.modora .pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+}
+.modora .select-all-label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.modora .select-all-label label { font-weight: 550; }
+.modora .delete-impact {
+  color: var(--sub);
+  font-size: 13px;
+  margin-bottom: 9px;
+}
+.modora .delete-impact:empty { display: none; }
+.modora .ledger-row:has([data-pick]:checked) { background: var(--wash); }
+.modora .text-button {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.modora .text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: transparent;
+}
+.modora .model-title .text-button {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+.modora .intro .sub .text-button { padding: 0; }
+.modora .ledger-search {
+  display: block;
+  max-width: 290px;
+  margin-bottom: 12px;
+}
+.modora .discovery-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.modora .discovery-actions .check { margin: 0; }
+.modora .discovery-actions [hidden] { display: none; }
+.modora .discovery-actions button { margin-left: auto; }
+.modora .catalog-results {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.modora .catalog-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.modora .catalog-list th,.modora .catalog-list td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.modora .catalog-list tr:last-child td { border-bottom: 0; }
+.modora .catalog-list th {
+  background: var(--wash);
+  font-weight: 550;
+}
+.modora .catalog-list th:first-child {
+  width: 80px;
+  white-space: nowrap;
+}
+.modora .catalog-list .check { margin: 0; }
+.modora .catalog-list small { margin-left: 8px; }
+.modora .catalog-result:not(:empty) { margin-top: 8px; }
+.modora .dialog-note {
+  padding: 9px 11px;
+  margin: 10px 0;
+  background: var(--wash);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.modora .provider-actions { justify-content: space-between; }
+.modora .empty-library {
+  padding: 20px 12px;
+  border-block: 1px solid var(--line);
+  color: var(--sub);
+}
+.modora .ledger-head {
+  padding: 10px 12px;
+  background: var(--wash);
+  border-radius: 7px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.modora .ledger-row {
+  padding: 19px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.modora .ledger-row>div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modora .ledger-row .row { align-items: center; }
+.modora .ledger-row strong {
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.modora .model-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.modora .model-title strong { margin-right: 2px; }
+.modora .tier-chip {
+  display: inline-block;
+  white-space: nowrap;
+  border-radius: 5px;
+  padding: 1px 6px;
+  background: var(--wash);
+  color: var(--green);
+  font-size: 12px;
+}
+.modora .ledger-row small {
+  display: block;
+  font: 12px/1.55 Consolas,monospace;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.modora .ledger-row .avatar {
+  background: var(--wash);
+  color: var(--green);
+  border: 0;
+  flex: 0 0 35px;
+  font: 600 20px Georgia;
+}
+.modora .ledger-row .avatar.ds {
+  background: var(--deepseek-bg);
+  color: var(--deepseek-ink);
+}
+.modora .plus {
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  font-size: 25px;
+  line-height: 1;
+}
+.modora dialog {
+  width: min(460px,calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 55px #132b2330;
+}
+.modora dialog::backdrop { background: #13231c60; }
+.modora dialog h2 { font-size: 22px; }
+.modora dialog form { margin: 10px 0 0; }
+.modora dialog .actions { justify-content: flex-end; }
+.modora dialog .close {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+}
+@container (max-width: 550px) {
+  .modora .ledger:not(.selecting) .ledger-head { display: none; }
+  .modora .ledger.selecting :is(.ledger-head,.ledger-row),.modora .ledger-row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .modora .ledger-row { padding-block: 14px; }
+  .modora .tab-actions button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .modora .tabs button { padding-inline: 8px; }
+  .modora .assignment {
+    grid-template-columns: minmax(0,1fr);
+    gap: 5px;
+  }
+}
+.modora .surface { border: 0; border-radius: 0; min-height: 100vh; }
+.modora .panel-actions { flex-wrap: wrap; }
+.modora .tab-actions .icon-action { background: var(--wash); }
+.modora .catalog-actions { padding: 8px 10px; }
+.modora .catalog-result { color: var(--sub); }
+.modora .error:not(:empty) { margin-top: 8px; }
+.modora .site strong { overflow-wrap: anywhere; }
+.modora.authorization { width: 350px; max-width: 100%; }
+.modora .authorization-card { padding: 20px; }
+.modora .authorization-card h1 { margin: 18px 0 7px; font-size: 22px; }
+.modora .authorization-card p { overflow-wrap: anywhere; }
+.modora .authorization-card .popup-actions { margin-top: 16px; }
+.modora .authorization-card footer { display: grid; justify-items: start; gap: 7px; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 10px; }
+.modora .authorization-card footer a { color: var(--green); text-decoration: none; }
+.modora .authorization-card footer a:hover { text-decoration: underline; }
+.modora .authorization-card .scope { font-weight: 650; margin-bottom: 7px; }
+.modora .authorization-card .revoke { margin-top: 12px; }

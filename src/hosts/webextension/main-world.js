@@ -19,7 +19,7 @@
 
   function call(type, options) {
     return new Promise((resolve, reject) => {
-      const requestId = crypto.randomUUID();
+      const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
       pending.set(requestId, { resolve, reject });
       window.postMessage({ source: "modora-page", type, options, requestId }, "*");
     });

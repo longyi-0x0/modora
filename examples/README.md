@@ -4,7 +4,7 @@
 
 ## 使用前
 
-1. 安装扩展：加载仓库中的 `src`，或先 `npm run package` 再加载 `dist/modora`。
+1. 按所用浏览器安装扩展。[安装说明](../README.md#本地开发)
 2. 在扩展设置中配置 Provider、Model、Slot。
 3. 授权示例页 Origin。推荐用本地 HTTP 打开，不要依赖 `file://`。
 
