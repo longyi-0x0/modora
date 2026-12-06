@@ -10,6 +10,7 @@ modora/
 │   ├── core/            # 不依赖浏览器扩展 API 的 JavaScript 模块
 │   ├── hosts/webextension/  # 浏览器后台、网页桥接、扩展存储、权限和设置页
 │   ├── hosts/vscode/    # VS Code 内置浏览器桥接和模型 API
+│   ├── hosts/ignis/     # Ignis 服务端模型目录和聊天接口
 │   └── manifest.json    # Chrome / Edge 扩展清单
 ├── examples/            # 网页侧调用示例
 ├── skills/              # 给 AI 的使用说明
@@ -92,6 +93,10 @@ VS Code 模型支持文本和工具调用。稳定 API 将 system 指令作为�
 3. 在网页刷新模型列表并选择 **Codex（默认模型）**。网页也可以显式使用 `{ providerId: "codex-cli", modelId: "default" }`。在 VS Code 用户设置的 `modora.codex.models` 中可以添加其他模型 ID。
 
 `Modora: 测试 Codex CLI 连接` 会发送一条测试请求。Modora 复用 Codex 的登录状态和连接设置，在独立的临时目录发起文本请求。`default` 使用 Codex 配置的默认模型。`llm.stream()` 在 CLI 完成后返回文本和 `done`。
+
+## Ignis 服务端
+
+用 `npm run package -- ignis` 构建服务端插件和 Obsidian 伴随插件。伴随插件为其他 Obsidian 插件提供共享的 `llm` 对象，支持 `list()`、`chat()` 和实时 `stream()`。部署、鉴权和调用示例见 [Ignis 宿主说明](./docs/ignis.md)。
 
 ## 接入其他宿主
 

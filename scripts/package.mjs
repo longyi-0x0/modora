@@ -10,7 +10,8 @@ const targets = {
   chrome: "modora",
   edge: "modora-edge",
   safari: "modora-safari",
-  vscode: "modora-vscode"
+  vscode: "modora-vscode",
+  ignis: "modora-ignis"
 };
 const requestedTargets = process.argv.slice(2);
 const selectedTargets = new Set(requestedTargets.length ? requestedTargets : ["chrome", "edge", "safari"]);
@@ -29,6 +30,19 @@ for (const target of selectedTargets) {
   await mkdir(output);
   if (target === "vscode") {
     await packageVSCode(output);
+    continue;
+  }
+  if (target === "ignis") {
+    await cp(resolve(source, "core"), resolve(output, "core"), { recursive: true });
+    await cp(resolve(source, "hosts/ignis"), resolve(output, "hosts/ignis"), { recursive: true });
+    await writeFile(resolve(output, "package.json"), '{"type":"commonjs"}\n', "utf8");
+    await writeFile(resolve(output, "core/package.json"), '{"type":"module"}\n', "utf8");
+    await writeFile(resolve(output, "index.js"), 'module.exports = require("./hosts/ignis/index.cjs");\n', "utf8");
+    const companion = resolve(output, "hosts/ignis/obsidian");
+    await mkdir(resolve(companion, "dist"));
+    await cp(resolve(companion, "modora-llm.cjs"), resolve(companion, "dist/modora-llm.js"));
+    await writeFile(resolve(companion, "dist/modora-llm.css"), "", "utf8");
+    console.log(`Packaged ignis: ${output}`);
     continue;
   }
 

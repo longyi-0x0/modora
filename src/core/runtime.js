@@ -24,7 +24,7 @@ export function createRuntime({
         if (modelSource) return modelSource.request(message, config.limits, origin, context);
         const credentials = settings ? settings.credentials : await readCredentials();
         return requestModel(message, resolveModel(config, message.options?.model), credentials, config.limits, {
-          ensureEndpointAccess, fetch: fetchProvider
+          ensureEndpointAccess, fetch: fetchProvider, signal: context?.signal, onChunk: context?.onChunk
         });
       }
       throw runtimeError("RUNTIME_UNAVAILABLE", "未知运行时请求");
@@ -33,7 +33,7 @@ export function createRuntime({
 }
 
 export async function requestModel(message, { provider, model, endpoint }, credentials, limits, {
-  ensureEndpointAccess, fetch: fetchProvider
+  ensureEndpointAccess, fetch: fetchProvider, signal, onChunk
 }) {
   const options = { ...message.options };
   const apiKey = Object.hasOwn(credentials, provider.id) && credentials[provider.id];
@@ -50,13 +50,14 @@ export async function requestModel(message, { provider, model, endpoint }, crede
   const controller = new AbortController();
   const timeoutMs = Math.min(Number(limits.requestTimeoutMs) || 120000, 600000);
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
   try {
     const anthropic = isAnthropic(provider.apiType);
     const url = providerRoute(endpoint, anthropic ? "messages" : "chat/completions", provider.apiType, {
       legacy: Boolean(model.url)
     });
     const response = await fetchProvider(url.href, {
-      method: "POST", signal: controller.signal, redirect: "error",
+      method: "POST", signal: requestSignal, redirect: "error",
       headers: { "Content-Type": "application/json", ...providerHeaders(provider.apiType, apiKey) },
       body: JSON.stringify({
         ...(anthropic ? anthropicPayload(options, model) : openAiPayload(options, model)),
@@ -68,7 +69,7 @@ export async function requestModel(message, { provider, model, endpoint }, crede
       const body = await response.json();
       return anthropic ? normalizeAnthropic(body) : normalizeOpenAi(body);
     }
-    return await streamResponse(response, anthropic ? parseAnthropicEvent : parseOpenAiEvent);
+    return await streamResponse(response, anthropic ? parseAnthropicEvent : parseOpenAiEvent, onChunk);
   } catch (error) {
     if (error.name === "AbortError") {
       throw runtimeError("REQUEST_TIMEOUT", "模型请求超时", true);
@@ -79,39 +80,47 @@ export async function requestModel(message, { provider, model, endpoint }, crede
   }
 }
 
-async function streamResponse(response, parseEvent) {
+async function streamResponse(response, parseEvent, onChunk) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let text = "";
+  let finalResponse;
+  let completed = false;
   const chunks = [];
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() || "";
-    for (const event of events) {
-      const parsed = parseEvent(event);
-      if (parsed?.length) chunks.push(...parsed);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = done ? "" : events.pop();
+      for (const event of events) {
+        completed ||= event.split(/\r?\n/).some((line) => line.startsWith("data:") && line.slice(5).trim() === "[DONE]");
+        for (const chunk of parseEvent(event)) {
+          if (chunk.type === "done") {
+            finalResponse = chunk.response;
+            completed = true;
+          } else {
+            if (chunk.type === "text_delta") text += chunk.text;
+            if (onChunk) await onChunk(chunk);
+            else chunks.push(chunk);
+          }
+        }
+      }
+      if (done) break;
     }
-  }
-  const text = chunks
-    .filter((chunk) => chunk.type === "text_delta")
-    .map((chunk) => chunk.text)
-    .join("");
-  const finalResponse =
-    chunks.find((chunk) => chunk.type === "done")?.response ||
-    {
-      id: crypto.randomUUID(),
+    if (onChunk && !completed) throw runtimeError("PROVIDER_ERROR", "模型流意外中断", true);
+    const final = { type: "done", response: {
+      id: finalResponse?.id || crypto.randomUUID(),
       message: { role: "assistant", content: text || null },
-      finishReason: "stop"
-    };
-  return {
-    chunks: [
-      ...chunks.filter((chunk) => chunk.type !== "done"),
-      { type: "done", response: finalResponse }
-    ]
-  };
+      finishReason: finalResponse?.finishReason || "stop"
+    } };
+    if (onChunk) return await onChunk(final);
+    return { chunks: [...chunks, final] };
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
 function parseOpenAiEvent(event) {
@@ -162,7 +171,7 @@ function parseAnthropicEvent(event) {
       return [{ type: "text_delta", text: data.delta.text }];
     }
     if (data.type === "message_stop") {
-      return [];
+      return [{ type: "done" }];
     }
     return [];
   } catch {

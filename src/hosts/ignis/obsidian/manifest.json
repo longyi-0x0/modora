@@ -1,0 +1,9 @@
+{
+  "id": "modora-llm",
+  "name": "Modora LLM",
+  "version": "0.1.0",
+  "minAppVersion": "1.15.1",
+  "description": "Shares the Ignis Modora model client with Obsidian plugins.",
+  "author": "Modora",
+  "isDesktopOnly": false
+}
