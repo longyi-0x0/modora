@@ -1,6 +1,14 @@
 export function anthropicPayload(options, model) {
   const system = options.messages.filter((item) => item.role === "system").map((item) => item.content).join("\n") || undefined;
-  const messages = options.messages.filter((item) => item.role !== "system").map((item) => ({ role: item.role === "tool" ? "user" : item.role, content: item.role === "tool" ? [{ type: "tool_result", tool_use_id: item.toolCallId, content: item.content }] : item.content }));
+  const messages = options.messages.filter((item) => item.role !== "system").map((item) => {
+    if (item.role === "tool") {
+      return { role: "user", content: [{ type: "tool_result", tool_use_id: item.toolCallId, content: item.content }] };
+    }
+    const content = Array.isArray(item.content) ? item.content.map((part) => part.type === "image"
+      ? { type: "image", source: { type: "base64", media_type: part.mimeType, data: part.data } }
+      : { type: "text", text: part.text }) : item.content;
+    return { role: item.role, content };
+  });
   const payload = { model: model.id, messages, system, max_tokens: options.maxOutputTokens || 4096, temperature: options.temperature, top_p: options.topP, tools: options.tools?.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })), tool_choice: options.toolChoice && { type: options.toolChoice === "auto" ? "auto" : "any" } };
   return Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
 }

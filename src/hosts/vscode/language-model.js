@@ -20,7 +20,8 @@ export function createLanguageModelSource(vscode, context) {
       if (!available.length) return [];
       const catalog = new Map(available.map((model) => [publicId(model), {
         id: publicId(model), name: model.name, toolCalling: model.capabilities?.supportsToolCalling === true,
-        vision: false, maxInputTokens: model.maxInputTokens
+        vision: false, maxInputTokens: model.maxInputTokens,
+        capabilities: { tasks: ["chat", "generate"], input: ["text"], output: ["text"], streaming: true }
       }]));
       return [{ id: providerId, name: "VS Code", vendor: "vscode", apiType: "vscode-lm", models: [...catalog.values()] }];
     },
@@ -68,7 +69,7 @@ async function sendLanguageModel(vscode, model, message, timeoutMs) {
   try {
     const request = async () => {
       const result = await model.sendRequest(messages, requestOptions, cancellation.token);
-      return collectResponse(vscode, result.stream, message.type === "stream");
+      return collectResponse(vscode, result.stream, message.type === "chatStream");
     };
     return await Promise.race([request(), timeout]);
   } catch (error) {

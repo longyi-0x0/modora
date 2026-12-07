@@ -1,7 +1,10 @@
+import { IMAGES, MODEL_PROTOCOLS, TASK_DEFAULTS } from "./protocols.js";
+
 const DEFAULT_CONFIG = {
   schemaVersion: 1,
   providers: [],
   slots: { default: null, low: null, medium: null, high: null, xhigh: null },
+  taskDefaults: Object.fromEntries(TASK_DEFAULTS.map((task) => [task, null])),
   authorizedOrigins: [],
   limits: { globalPerMinute: 30, sitePerMinute: 10, requestTimeoutMs: 120000, maxOutputTokens: 8192 }
 };
@@ -12,6 +15,7 @@ export function normalizeConfig(input = {}) {
   if (input.slots && typeof input.slots === "object") {
     for (const slot of Object.keys(config.slots)) config.slots[slot] = normalizeTarget(input.slots[slot]);
   }
+  for (const task of TASK_DEFAULTS) config.taskDefaults[task] = normalizeTarget(input.taskDefaults?.[task]);
   if (Array.isArray(input.authorizedOrigins)) config.authorizedOrigins = [...new Set(input.authorizedOrigins.filter((x) => typeof x === "string"))];
   if (input.limits && typeof input.limits === "object") config.limits = { ...config.limits, ...input.limits };
   return config;
@@ -34,7 +38,9 @@ function normalizeModel(model) {
   if (!model || typeof model.id !== "string" || !model.id.trim()) return null;
   return {
     id: model.id.trim(), name: String(model.name || model.id), url: String(model.url || ""), enabled: model.enabled !== false,
-    toolCalling: Boolean(model.toolCalling), vision: Boolean(model.vision),
+    toolCalling: model.apiType !== IMAGES && Boolean(model.toolCalling), vision: model.apiType === IMAGES || Boolean(model.vision),
+    ...(MODEL_PROTOCOLS.includes(model.apiType) ? { apiType: model.apiType } : {}),
+    ...(model.imageOutput === true ? { imageOutput: true } : {}),
     ...(Number.isFinite(model.maxInputTokens) ? { maxInputTokens: model.maxInputTokens } : {}),
     ...(Number.isFinite(model.maxOutputTokens) ? { maxOutputTokens: model.maxOutputTokens } : {})
   };

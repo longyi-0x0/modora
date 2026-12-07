@@ -22,9 +22,13 @@ modora/
 ## 能力
 
 - `llm.chat(options)` — 完整响应
-- `llm.stream(options)` — 异步可迭代流
+- `llm.chatStream(options)` — 逐段接收对话回复
+- `llm.image(options)` — 生成或编辑图片
+- `llm.imageStream(options)` — 逐张接收流式生图结果
+- `llm.generate(options)` — 生成文字、图片或有序图文
+- `llm.generateStream(options)` — 实时接收生成中的文字和图片
 - `llm.list()` — 已启用 Provider/Model 目录（不含密钥、Endpoint、Slot 映射）
-- OpenAI Chat Completions 兼容协议 + Anthropic Messages
+- OpenAI Chat Completions、Anthropic Messages、OpenAI Images、OpenAI Responses、Google Gemini
 - Provider / Model / 五个 Slot / Origin 授权 / Endpoint Host Permission
 
 ## 本地开发
@@ -61,6 +65,46 @@ Safari 按协议和主机名授予 Endpoint 网络权限。Modora 仍按配置�
 
 网页示例见 [`examples/basic-chat.html`](./examples/basic-chat.html)，AI 用法见 [`skills/modora-usage/SKILL.md`](./skills/modora-usage/SKILL.md)。
 
+### 图像理解与生成
+
+在模型的「更多选项」启用「图像输入」后，可以通过 `chat()` 或 `chatStream()` 发送图文内容。
+
+```js
+const image = { type: "image", mimeType: "image/png", data: pngBase64 };
+const reply = await llm.chat({
+  messages: [{ role: "user", content: [{ type: "text", text: "描述这张图片" }, image] }]
+});
+console.log(reply.message.content);
+```
+
+生图模型可使用支持 OpenAI Images 的 GPT Image 服务。在模型库添加或编辑该模型，在「更多选项 → 模型接口」选择「OpenAI Images（GPT Image）」，然后在 Modora 标签分配「图片生成」默认模型。可使用相同供应商的 API Key 和基础地址配置多个不同接口的模型。
+
+```js
+const result = await llm.image({ prompt: "一座雪山", size: "1024x1024" });
+const part = result.content[0];
+document.querySelector("img").src = part.url ?? `data:${part.mimeType};base64,${part.data}`;
+```
+
+编辑图片时传入上述格式的 `image` 参数。目录中的 `capabilities` 声明每个已启用模型的任务、输入模态、输出模态和流式能力。默认模型按当前任务或图像输入能力选择。
+
+`imageStream(options)` 使用与 `image(options)` 相同的参数，返回异步可迭代对象。流式生图需要支持图片输出的 Gemini 或 OpenAI Responses 模型，图片通过 `content_part` 事件交付。
+
+### 图文混合生成
+
+添加 Gemini（`https://generativelanguage.googleapis.com/v1beta`）或 OpenAI Responses（`https://api.openai.com/v1`）服务商。在模型的「更多选项」启用「图像输出」。已有 OpenAI 服务商也可以通过「模型接口」为单个模型选择 OpenAI Responses。需要读图或编辑参考图时一并启用「图像输入」，在 Modora 标签用「通用生成」指定默认模型。
+
+```js
+const options = { input: "写一段雪山故事并画一幅插图", outputModalities: ["text", "image"] };
+const result = await llm.generate(options);
+for (const part of result.content) {
+  if (part.type === "text") console.log(part.text);
+  if (part.type === "image") document.querySelector("img").src =
+    part.url ?? `data:${part.mimeType};base64,${part.data}`;
+}
+```
+
+`generateStream(options)` 按生成顺序提供 `text_delta`、`content_part` 和 `done`。Chrome、Edge、Safari 和 Ignis 支持实时传递，VS Code 提供缓冲式文本结果。
+
 ## VS Code 内置浏览器
 
 实验宿主支持 VS Code 桌面版 1.139.1，使用 `browser` 实验 API。`http://`、`https://` 和 `file:///` 顶层网页使用相同的 `window.llm`。安装包通过 `contributes.chatSkills` 向 VS Code Chat 提供 `modora-usage` Skill。打包 VSIX 需要 Node.js 22 或以上版本。
@@ -92,11 +136,11 @@ VS Code 模型支持文本和工具调用。稳定 API 将 system 指令作为�
 2. 在内置浏览器打开目标网页，运行 `Modora: 允许当前网页使用 Codex CLI` 并确认。HTTP(S) 按来源授权，`file:` 按具体文件授权。可以随时运行 `Modora: 撤销网页的 Codex CLI 权限`。
 3. 在网页刷新模型列表并选择 **Codex（默认模型）**。网页也可以显式使用 `{ providerId: "codex-cli", modelId: "default" }`。在 VS Code 用户设置的 `modora.codex.models` 中可以添加其他模型 ID。
 
-`Modora: 测试 Codex CLI 连接` 会发送一条测试请求。Modora 复用 Codex 的登录状态和连接设置，在独立的临时目录发起文本请求。`default` 使用 Codex 配置的默认模型。`llm.stream()` 在 CLI 完成后返回文本和 `done`。
+`Modora: 测试 Codex CLI 连接` 会发送一条测试请求。Modora 复用 Codex 的登录状态和连接设置，在独立的临时目录发起文本请求。`default` 使用 Codex 配置的默认模型。`llm.chatStream()` 在 CLI 完成后返回文本和 `done`。
 
 ## Ignis 服务端
 
-用 `npm run package -- ignis` 构建服务端插件和 Obsidian 伴随插件。伴随插件为其他 Obsidian 插件提供共享的 `llm` 对象，支持 `list()`、`chat()` 和实时 `stream()`。部署、鉴权和调用示例见 [Ignis 宿主说明](./docs/ignis.md)。
+用 `npm run package -- ignis` 构建服务端插件和 Obsidian 伴随插件。伴随插件支持模型目录、聊天、图片和通用生成。部署、鉴权和调用示例见 [Ignis 宿主说明](./docs/ignis.md)。
 
 ## 接入其他宿主
 

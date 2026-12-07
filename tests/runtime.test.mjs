@@ -124,6 +124,7 @@ test("publicProviders hides secrets and endpoints", () => {
             name: "M",
             toolCalling: true,
             vision: false,
+            capabilities: { tasks: ["chat", "generate"], input: ["text"], output: ["text"], streaming: true },
             maxInputTokens: 1000
           }
         ]
@@ -229,7 +230,260 @@ test("a host can run the core with its own storage, permissions, and fetch", asy
   endpointAllowed = true;
   assert.equal((await runtime.handleRequest({ type: "chat", options }, origin)).message.content, "hi");
   assert.equal(options.maxOutputTokens, 64);
-  const { chunks } = await runtime.handleRequest({ type: "stream", options }, origin);
+  const { chunks } = await runtime.handleRequest({ type: "chatStream", options }, origin);
   assert.deepEqual(chunks.map(({ type }) => type), ["text_delta", "done"]);
   assert.equal(chunks[1].response.message.content, "hi");
+});
+
+test("multimodal chat routes to a vision model and translates image parts", async () => {
+  const origin = "https://site.example";
+  const image = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+  const messages = [{ role: "user", content: [{ type: "text", text: "Describe this" }, image] }];
+  const openAiContent = [
+    { type: "text", text: "Describe this" },
+    { type: "image_url", image_url: { url: "data:image/png;base64,aW1hZ2U=" } }
+  ];
+  const anthropicContent = [
+    { type: "text", text: "Describe this" },
+    { type: "image", source: { type: "base64", media_type: "image/png", data: image.data } }
+  ];
+  const runtime = createRuntime({
+    readSettings: () => ({ config: {
+      authorizedOrigins: [origin],
+      providers: [
+        { id: "p", url: "https://openai.example/v1", models: [{ id: "text" }, { id: "vision", vision: true }] },
+        { id: "a", apiType: "anthropic-messages", url: "https://anthropic.example/v1", models: [{ id: "vision", vision: true }] }
+      ],
+      slots: { default: { providerId: "p", modelId: "text" } }
+    }, credentials: { p: "test-key", a: "test-key" } }),
+    ensureEndpointAccess: () => {},
+    fetch: async (url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, "vision");
+      if (url.endsWith("/messages")) {
+        assert.deepEqual(body.messages[0].content, anthropicContent);
+        return Response.json({ content: [{ type: "text", text: "image" }] });
+      }
+      assert.deepEqual(body.messages[0].content, openAiContent);
+      return new Response('data: {"choices":[{"delta":{"content":"image"}}]}\n\ndata: [DONE]\n\n');
+    }
+  });
+  const reply = await runtime.handleRequest({ type: "chatStream", options: { messages } }, origin);
+  assert.equal(reply.chunks.at(-1).response.message.content, "image");
+  const anthropic = await runtime.handleRequest({
+    type: "chat", options: { messages, model: { providerId: "a", modelId: "vision" } }
+  }, origin);
+  assert.equal(anthropic.message.content, "image");
+  await assert.rejects(runtime.handleRequest({
+    type: "chat", options: { messages, model: { providerId: "p", modelId: "text" } }
+  }, origin), { code: "UNSUPPORTED_FEATURE" });
+  await assert.rejects(runtime.handleRequest({
+    type: "chat", options: { messages: [{ role: "user", content: [{ ...image, data: "bad!" }] }] }
+  }, origin), { code: "INVALID_INPUT" });
+});
+
+test("image generation and editing use their own model assignment and request formats", async () => {
+  const origin = "https://site.example";
+  const endpoint = "https://api.openai.com/v1/chat/completions";
+  const model = { providerId: "p", modelId: "gpt-image" };
+  const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" };
+  let calls = 0;
+  const runtime = createRuntime({
+    readConfig: () => ({
+      authorizedOrigins: [origin],
+      providers: [{ id: "p", url: endpoint, models: [
+        { id: "text" },
+        { id: "other-image", apiType: "openai-images" },
+        { id: model.modelId, apiType: "openai-images" }
+      ] }],
+      taskDefaults: { image: model }
+    }),
+    readCredentials: () => ({ p: "test-key" }),
+    ensureEndpointAccess: (url) => assert.equal(url, endpoint),
+    fetch: async (url, request) => {
+      calls++;
+      assert.equal(request.headers.Authorization, "Bearer test-key");
+      if (calls === 1) {
+        assert.equal(url, "https://api.openai.com/v1/images/generations");
+        assert.deepEqual(JSON.parse(request.body), { model: model.modelId, prompt: "Draw a cat", size: "1024x1024" });
+      } else {
+        assert.equal(url, "https://api.openai.com/v1/images/edits");
+        assert.equal(request.headers["Content-Type"], undefined);
+        assert.equal(request.body.get("model"), model.modelId);
+        assert.equal(await request.body.get("image").text(), "image");
+      }
+      return Response.json({ data: [{ b64_json: image.data }] });
+    }
+  });
+  await assert.rejects(runtime.handleRequest({ type: "image", options: { prompt: "Draw a cat" } }, "https://other.example"),
+    { code: "SITE_NOT_AUTHORIZED" });
+  const generated = await runtime.handleRequest({ type: "image", options: { prompt: "Draw a cat", size: "1024x1024" } }, origin);
+  assert.deepEqual(generated.content, [image]);
+  const edited = await runtime.handleRequest({ type: "image", options: { prompt: "Make it blue", image } }, origin);
+  assert.deepEqual(edited.content, [image]);
+  await assert.rejects(runtime.handleRequest({ type: "chat", options: { model } }, origin), { code: "UNSUPPORTED_FEATURE" });
+  assert.equal(calls, 2);
+});
+
+test("Gemini catalog uses API key authentication, supported methods, and pagination", async () => {
+  const visits = [];
+  const catalog = await fetchModelCatalog({
+    endpoint: "https://generativelanguage.googleapis.com", apiType: "gemini-generate-content", apiKey: "secret",
+    ensureEndpointAccess: async (url) => assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models"),
+    fetch: async (url, request) => {
+      assert.equal(request.headers["x-goog-api-key"], "secret");
+      assert.equal(request.headers.Authorization, undefined);
+      visits.push(url);
+      return Response.json(visits.length === 1 ? {
+        models: [
+          { name: "models/gemini-text", displayName: "Gemini", supportedGenerationMethods: ["generateContent"] },
+          { name: "models/embed", supportedGenerationMethods: ["embedContent"] }
+        ], nextPageToken: "next"
+      } : { models: [{ name: "models/gemini-image", supportedGenerationMethods: ["generateContent"] }] });
+    }
+  });
+  assert.equal(visits[1], "https://generativelanguage.googleapis.com/v1beta/models?pageToken=next");
+  assert.deepEqual(catalog.map(({ id }) => id), ["gemini-text", "gemini-image"]);
+});
+
+const partImage = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+const mixedContent = [{ type: "text", text: "First" }, partImage, { type: "text", text: "Last" }];
+const generateOptions = { input: [{ type: "text", text: "Describe then draw" }, partImage], outputModalities: ["text", "image"] };
+const geminiParts = [{ text: "First" }, { inlineData: { mimeType: "image/png", data: partImage.data } }, { text: "Last" }];
+const responseItems = [
+  { type: "message", content: [{ type: "output_text", text: "First" }] },
+  { type: "image_generation_call", status: "completed", result: partImage.data },
+  { type: "message", content: [{ type: "output_text", text: "Last" }] }
+];
+
+function generationRuntime(fetch) {
+  return createRuntime({
+    readConfig: () => ({
+      authorizedOrigins: ["https://site.example"],
+      providers: [
+        { id: "legacy", url: "https://legacy.example/v1", models: [{ id: "text", vision: true }] },
+        { id: "openai", url: "https://api.openai.com/v1/chat/completions", models: [
+          { id: "responses-text", apiType: "openai-responses" },
+          { id: "responses-image", apiType: "openai-responses", vision: true, imageOutput: true },
+          { id: "dedicated-image", apiType: "openai-images" }
+        ] },
+        { id: "google", apiType: "gemini-generate-content", url: "https://generativelanguage.googleapis.com", models: [
+          { id: "gemini-text", vision: true },
+          { id: "gemini-image", vision: true, imageOutput: true }
+        ] }
+      ],
+      taskDefaults: {
+        generate: { providerId: "openai", modelId: "responses-text" },
+        image: { providerId: "openai", modelId: "dedicated-image" }
+      },
+      slots: { default: { providerId: "legacy", modelId: "text" } }
+    }),
+    readCredentials: () => ({ legacy: "legacy-key", openai: "openai-key", google: "google-key" }),
+    ensureEndpointAccess: () => {}, fetch
+  });
+}
+
+test("generate matches all requested modalities, orders output parts, and supports native image calls", async () => {
+  const origin = "https://site.example";
+  let requests = 0;
+  const runtime = generationRuntime(async (url, request) => {
+    requests++;
+    const body = JSON.parse(request.body);
+    if (url.includes("googleapis")) {
+      assert.match(url, /\/v1beta\/models\/gemini-image:generateContent$/);
+      assert.equal(request.headers["x-goog-api-key"], "google-key");
+      assert.deepEqual(body.contents[0].parts[1], { inlineData: { mimeType: "image/png", data: partImage.data } });
+      return Response.json({ responseId: "gemini-1", candidates: [{ content: {
+        parts: [{ text: "thinking", thought: true }, ...geminiParts]
+      }, finishReason: "STOP" }] });
+    }
+    if (url.endsWith("/responses")) {
+      assert.equal(body.model, "responses-image");
+      assert.equal(request.headers.Authorization, "Bearer openai-key");
+      assert.equal(body.store, false);
+      assert.deepEqual(body.tools, [{ type: "image_generation", output_format: "png" }]);
+      assert.deepEqual(body.input[0].content[1], { type: "input_image", image_url: "data:image/png;base64,aW1hZ2U=", detail: "auto" });
+      return Response.json({ id: "openai-1", status: "completed", output: responseItems });
+    }
+    assert.fail("Unexpected URL: " + url);
+  });
+  const mixed = await runtime.handleRequest({ type: "generate", options: generateOptions }, origin);
+  assert.deepEqual(mixed, { id: "openai-1", content: mixedContent, finishReason: "stop" });
+  const model = { providerId: "google", modelId: "gemini-image" };
+  const gemini = await runtime.handleRequest({ type: "generate", options: { ...generateOptions, model } }, origin);
+  assert.deepEqual(gemini, { id: "gemini-1", content: mixedContent, finishReason: "stop" });
+  const edited = await runtime.handleRequest({ type: "image", options: { model, prompt: "Edit", image: partImage, size: "1024x1536" } }, origin);
+  assert.deepEqual(edited.content, [partImage]);
+  await assert.rejects(runtime.handleRequest({
+    type: "generate", options: { ...generateOptions, model: { providerId: "openai", modelId: "responses-text" } }
+  }, origin), { code: "UNSUPPORTED_FEATURE" });
+  await assert.rejects(runtime.handleRequest({ type: "generate", options: { input: "text", outputModalities: ["audio"] } }, origin),
+    { code: "INVALID_INPUT" });
+  assert.equal(requests, 3);
+});
+
+test("native generation streams ordered text and images and detects incomplete streams", async () => {
+  const origin = "https://site.example";
+  const sse = (events) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+  const runtime = generationRuntime(async (url, request) => {
+    const body = JSON.parse(request.body);
+    if (url.includes("googleapis")) {
+      assert.match(url, /:streamGenerateContent\?alt=sse$/);
+      assert.deepEqual(body.generationConfig.responseModalities, ["TEXT", "IMAGE"]);
+      return sse([
+        { candidates: [{ content: { parts: [{ text: "First" }] } }] },
+        { candidates: [{ content: { parts: [geminiParts[1], geminiParts[2]] }, finishReason: "STOP" }] }
+      ]);
+    }
+    assert.equal(body.stream, true);
+    if (body.model === "responses-text") return sse([{ type: "response.output_text.delta", delta: "incomplete" }]);
+    return sse([
+      { type: "response.output_text.delta", output_index: 0, delta: "First" },
+      { type: "response.output_item.done", output_index: 0, item: responseItems[0] },
+      { type: "response.output_item.done", output_index: 1, item: responseItems[1] },
+      { type: "response.output_text.delta", output_index: 2, delta: "Last" },
+      { type: "response.completed", response: { status: "completed", output: responseItems } }
+    ]);
+  });
+  const { chunks } = await runtime.handleRequest({ type: "generateStream", options: generateOptions }, origin);
+  assert.deepEqual(chunks.map(({ type }) => type), ["text_delta", "content_part", "text_delta", "done"]);
+  assert.deepEqual(chunks[1].part, partImage);
+  assert.deepEqual(chunks[3].response.content, mixedContent);
+  const realTime = [];
+  await runtime.handleRequest({
+    type: "generateStream", options: { ...generateOptions, model: { providerId: "google", modelId: "gemini-image" } }
+  }, origin, { onChunk: (chunk) => realTime.push(chunk) });
+  assert.deepEqual(realTime.map(({ type }) => type), ["text_delta", "content_part", "text_delta", "done"]);
+  assert.deepEqual(realTime[3].response.content, mixedContent);
+  await assert.rejects(runtime.handleRequest({
+    type: "generateStream", options: { input: "text", model: { providerId: "openai", modelId: "responses-text" } }
+  }, origin), { code: "PROVIDER_ERROR" });
+});
+
+test("imageStream selects a streaming image model and returns only image events", async () => {
+  const origin = "https://site.example";
+  const runtime = generationRuntime(async (url, request) => {
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    const body = JSON.parse(request.body);
+    assert.equal(body.model, "responses-image");
+    assert.equal(body.stream, true);
+    assert.equal(body.tools[0].size, "1024x1024");
+    assert.deepEqual(body.tool_choice, { type: "image_generation" });
+    const events = [
+      { type: "response.output_text.delta", output_index: 0, delta: "First" },
+      { type: "response.output_item.done", output_index: 1, item: responseItems[1] },
+      { type: "response.completed", response: { status: "completed", output: responseItems } }
+    ];
+    return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+  });
+
+  const options = { prompt: "Draw", size: "1024x1024" };
+  const { chunks } = await runtime.handleRequest({ type: "imageStream", options }, origin);
+  assert.deepEqual(chunks.map(({ type }) => type), ["content_part", "done"]);
+  assert.deepEqual(chunks[0].part, partImage);
+  assert.deepEqual(chunks[1].response.content, [partImage]);
+  await assert.rejects(runtime.handleRequest({
+    type: "imageStream", options: { ...options, model: { providerId: "openai", modelId: "dedicated-image" } }
+  }, origin), { code: "UNSUPPORTED_FEATURE" });
+  await assert.rejects(runtime.handleRequest({ type: "stream", options }, origin), { code: "RUNTIME_UNAVAILABLE" });
 });

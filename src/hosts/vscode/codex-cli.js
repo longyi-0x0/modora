@@ -11,7 +11,8 @@ export function createCodexSource({ authorized, executablePath, modelIds, detect
   function models() {
     const explicit = modelIds().filter((id) => typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(id));
     return [...new Set(["default", ...explicit])].map((id) => ({
-      id, name: id === "default" ? "Codex（默认模型）" : id, toolCalling: false, vision: false
+      id, name: id === "default" ? "Codex（默认模型）" : id, toolCalling: false, vision: false,
+      capabilities: { tasks: ["chat", "generate"], input: ["text"], output: ["text"], streaming: false }
     }));
   }
 
@@ -57,7 +58,7 @@ export function createCodexSource({ authorized, executablePath, modelIds, detect
         throw runtimeError("MODEL_NOT_FOUND", "此 Codex 模型未配置，请刷新模型列表。");
       }
       const response = await send(message.options, limits, origin, signal);
-      if (message.type !== "stream") return response;
+      if (message.type !== "chatStream") return response;
       return { chunks: [{ type: "text_delta", text: response.message.content }, { type: "done", response }] };
     },
     test() {

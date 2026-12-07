@@ -18,7 +18,7 @@ npx --yes serve examples
 
 | 文件 | 说明 |
 |---|---|
-| [`basic-chat.html`](./basic-chat.html) | 单文件：列出模型、`chat()` 与 `stream()` |
+| [`basic-chat.html`](./basic-chat.html) | 列出模型、对话、流式对话、图片生成和图文生成 |
 
 ## AI 集成
 

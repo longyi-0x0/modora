@@ -6,7 +6,11 @@ module.exports = class ModoraPlugin extends Plugin {
     const llm = Object.freeze({
       list: async () => (await this.request("models")).json(),
       chat: async (options) => (await this.request("chat", options ?? {})).json(),
-      stream: (options) => this.stream(options ?? {})
+      chatStream: (options) => this.stream("chat/stream", options ?? {}),
+      image: async (options) => (await this.request("image", options ?? {})).json(),
+      imageStream: (options) => this.stream("image/stream", options ?? {}),
+      generate: async (options) => (await this.request("generate", options ?? {})).json(),
+      generateStream: (options) => this.stream("generate/stream", options ?? {})
     });
     this.registerEvent(this.app.workspace.on("modora:llm", (receive) => {
       if (typeof receive === "function") receive(llm);
@@ -33,8 +37,8 @@ module.exports = class ModoraPlugin extends Plugin {
     return response;
   }
 
-  async *stream(options) {
-    const response = await this.request("stream", options);
+  async *stream(path, options) {
+    const response = await this.request(path, options);
     if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
       throw llmError("INVALID_STREAM");
     }

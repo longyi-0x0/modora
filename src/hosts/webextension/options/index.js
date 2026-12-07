@@ -1,5 +1,6 @@
 import { availableModels, repairAssignments, sameTarget } from "../../../core/model-resolver.js";
 import { endpointUrl, isAnthropic } from "../../../core/provider-connection.js";
+import { GEMINI } from "../../../core/protocols.js";
 import { extensionApi } from "../api.js";
 import { sendExtensionMessage } from "../extension-client.js";
 import { fileAccessAllowed, requestEndpointAccess } from "../permissions.js";
@@ -194,7 +195,9 @@ function showModel(provider, model) {
 }
 
 function updateEndpointHint(form) {
-  const sample = isAnthropic(form.elements.apiType.value) ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1";
+  const protocol = form.elements.apiType.value;
+  const sample = protocol === GEMINI ? "https://generativelanguage.googleapis.com/v1beta" :
+    isAnthropic(protocol) ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1";
   form.elements.endpoint.placeholder = sample;
   form.querySelector("#endpoint-hint").textContent = `例如 ${sample}，无需填写具体的请求路径。`;
 }
@@ -363,7 +366,8 @@ function modelInput(form, provider) {
   const override = form.elements.override.value.trim();
   const url = override ? endpointUrl(override).href : "";
   if (!url && !provider.url) throw new Error("请先编辑服务商填写 API 基础地址，或为模型填写接口地址。");
-  return { url, providerId: provider.id, revision: provider.connectionRevision };
+  return { url, providerId: provider.id, revision: provider.connectionRevision,
+    apiType: form.elements.modelApiType.value, imageOutput: form.elements.imageOutput.checked };
 }
 
 async function testModel(trigger) {

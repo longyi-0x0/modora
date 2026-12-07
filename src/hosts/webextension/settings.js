@@ -1,5 +1,6 @@
-import { availableModels, MODEL_SLOTS, runtimeError, sameTarget } from "../../core/model-resolver.js";
-import { ANTHROPIC, endpointUrl, fetchModelCatalog, OPENAI, providerVendor } from "../../core/provider-connection.js";
+import { availableModels, modelCapabilities, MODEL_SLOTS, runtimeError, sameTarget } from "../../core/model-resolver.js";
+import { endpointUrl, fetchModelCatalog, providerVendor } from "../../core/provider-connection.js";
+import { IMAGES, MODEL_PROTOCOLS, OPENAI, PROVIDER_PROTOCOLS, TASK_DEFAULTS } from "../../core/protocols.js";
 import { requestModel } from "../../core/runtime.js";
 import { extensionApi } from "./api.js";
 import { ensureEndpointAccess } from "./permissions.js";
@@ -59,7 +60,7 @@ function checkRevision(provider, revision) {
 function connectionDetails(data, provider, credentials) {
   checkRevision(provider, data.revision);
   const url = endpointUrl(data.url);
-  const apiType = data.apiType === ANTHROPIC ? ANTHROPIC : OPENAI;
+  const apiType = PROVIDER_PROTOCOLS.includes(data.apiType) ? data.apiType : OPENAI;
   const key = String(data.key || "").trim();
   const previousEndpoints = provider?.url ? [provider.url] : provider?.models.map((model) => model.url).filter(Boolean) || [];
   if (!key && previousEndpoints.length && !previousEndpoints.every((endpoint) => originOf(endpoint) === url.origin)) {
@@ -148,7 +149,7 @@ function importModels(data) {
 function saveModel(data) {
   const url = data.url ? endpointUrl(data.url).href : "";
   return updateSettings((config) => {
-    const provider = manualProvider(config, data.providerId);
+    const provider = data.editing ? providerFor(config, data.providerId) : manualProvider(config, data.providerId);
     checkRevision(provider, data.revision);
     if (!url && !provider.url) throw runtimeError("PROVIDER_NOT_CONFIGURED", "请先编辑服务商填写 API 基础地址，或为模型填写接口地址。");
     const id = String(data.modelId || "").trim();
@@ -158,22 +159,36 @@ function saveModel(data) {
     if (!data.editing && existing) throw runtimeError("PROVIDER_ERROR", "这个服务商中已有相同的模型 ID。");
     const model = existing ?? { id, enabled: true };
     Object.assign(model, { name: data.name || id, url, toolCalling: data.toolCalling, vision: data.vision });
+    updateModelProtocol(model, data);
     if (!existing) provider.models.push(model);
   });
 }
 
+function updateModelProtocol(model, data) {
+  if (MODEL_PROTOCOLS.includes(data.apiType)) model.apiType = data.apiType;
+  else delete model.apiType;
+  if (data.imageOutput === true) model.imageOutput = true;
+  else delete model.imageOutput;
+  if (model.apiType === IMAGES) Object.assign(model, { toolCalling: false, vision: true });
+}
+
 async function testModel(data) {
   const { config, credentials } = await readSettings();
-  const provider = manualProvider(config, data.providerId);
+  const provider = providerFor(config, data.providerId);
   checkRevision(provider, data.revision);
   const existing = provider.models.find((model) => model.id === data.modelId);
   if (!existing) throw runtimeError("MODEL_NOT_FOUND", "此模型已删除。");
   const model = { ...existing, url: data.url };
-  await requestModel({
-    type: "chat", options: { messages: [{ role: "user", content: "Reply with OK." }], maxOutputTokens: 24 }
-  }, {
+  updateModelProtocol(model, data);
+  const { tasks } = modelCapabilities(model, model.apiType || provider.apiType);
+  const message = tasks.includes("image") ? { type: "image", options: { prompt: "Draw a simple blue circle." } }
+    : tasks.includes("chat") ? { type: "chat", options: { messages: [{ role: "user", content: "Reply with OK." }], maxOutputTokens: 24 } }
+    : { type: "generate", options: { input: "Reply with OK." } };
+  await requestModel(message, {
     provider, model, endpoint: model.url || provider.url
-  }, credentials, { ...config.limits, requestTimeoutMs: 20000 }, network);
+  }, credentials, {
+    ...config.limits, ...(message.type === "chat" && { requestTimeoutMs: 20000 })
+  }, network);
 }
 
 function deleteModels(data) {
@@ -188,11 +203,14 @@ function deleteModels(data) {
 
 function setAssignment(data) {
   return updateSettings((config) => {
-    if (!MODEL_SLOTS.includes(data.slot)) throw runtimeError("MODEL_SLOT_NOT_CONFIGURED", "无法识别此档位。");
-    if (data.target && !availableModels(config).some(({ target }) => sameTarget(target, data.target))) {
+    const task = TASK_DEFAULTS.includes(data.slot) ? data.slot : "chat";
+    if (task === "chat" && !MODEL_SLOTS.includes(data.slot)) throw runtimeError("MODEL_SLOT_NOT_CONFIGURED", "无法识别此档位。");
+    if (data.target && !availableModels(config).some(({ provider, model, target }) =>
+      sameTarget(target, data.target) && modelCapabilities(model, model.apiType || provider.apiType).tasks.includes(task))) {
       throw runtimeError("MODEL_NOT_FOUND", "此模型已不可用。");
     }
-    config.slots[data.slot] = data.target;
+    if (task !== "chat") config.taskDefaults[task] = data.target;
+    else config.slots[data.slot] = data.target;
   });
 }
 

@@ -88,6 +88,57 @@ test("Ignis omits raw upstream errors", async (context) => {
   assert.deepEqual(result.body, { error: { code: "UPSTREAM_ERROR" } });
 });
 
+test("Ignis forwards vision input and image generation to configured models", async (context) => {
+  const config = structuredClone(settings);
+  config.providers[0].models[0].vision = true;
+  config.providers[0].models.push({ id: "image-model", apiType: "openai-images" });
+  const { request } = await harness(context, config);
+  const image = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+  const fetchMock = context.mock.method(globalThis, "fetch", async (url) => url.endsWith("/images/generations")
+    ? Response.json({ data: [{ b64_json: image.data }] })
+    : Response.json({ choices: [{ message: { content: "example" }, finish_reason: "stop" }] }));
+  const imageResult = await request("POST /image", { body: { prompt: "Draw a circle" } });
+  assert.equal(imageResult.statusCode, 200);
+  assert.deepEqual(imageResult.body.content, [image]);
+  const chatResult = await request("POST /chat", { body: { messages: [{ role: "user", content: [image] }] } });
+  assert.equal(chatResult.statusCode, 200);
+  assert.equal(chatResult.body.message.content, "example");
+  assert.equal(JSON.parse(fetchMock.mock.calls[1].arguments[1].body).model, "one");
+});
+
+test("Ignis forwards JSON Object mode and its output budget", async (context) => {
+  const { request } = await harness(context);
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: '{"questions":[]}' }, finish_reason: "length" }]
+  }));
+  const messages = [{ role: "user", content: "Return a JSON object" }];
+  for (const responseFormat of [null, "json_object", { type: "json_schema" }, { type: "json_object", extra: true }]) {
+    assert.equal((await request("POST /chat", { body: { messages, responseFormat } })).statusCode, 400);
+  }
+  const responseFormat = { type: "json_object" };
+  assert.equal((await request("POST /chat", { body: { messages, responseFormat, maxOutputTokens: 4097 } })).statusCode, 400);
+  assert.equal(fetchMock.mock.callCount(), 0);
+  const result = await request("POST /chat", { body: { messages, responseFormat, maxOutputTokens: 4096 } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.finishReason, "length");
+  assert.deepEqual(JSON.parse(fetchMock.mock.calls[0].arguments[1].body), {
+    model: "two", messages, max_tokens: 4096, response_format: responseFormat, stream: false
+  });
+});
+
+test("Ignis reports when the protocol cannot provide JSON Object mode", async (context) => {
+  const config = structuredClone(settings);
+  config.providers[0].apiType = "anthropic-messages";
+  const { request } = await harness(context, config);
+  const fetchMock = context.mock.method(globalThis, "fetch", () => { throw new Error("Unexpected upstream call"); });
+  const result = await request("POST /chat", { body: {
+    messages: [{ role: "user", content: "Return JSON" }], responseFormat: { type: "json_object" }
+  } });
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.body.error.code, "UNSUPPORTED_RESPONSE_FORMAT");
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
 test("Ignis rejects model-level endpoint overrides on startup", async (context) => {
   const modified = structuredClone(settings);
   modified.providers[0].models[0].url = "https://other.example";
@@ -119,7 +170,7 @@ test("Ignis sends a text delta before upstream completion", { timeout: 3000 }, a
     end() {}
   });
   const firstFrame = once(sink, "frame");
-  const pending = request("POST /stream", { sink, body: { messages: [{ role: "user", content: "hello" }] } });
+  const pending = request("POST /chat/stream", { sink, body: { messages: [{ role: "user", content: "hello" }] } });
   assert.deepEqual((await firstFrame)[0], { type: "text_delta", text: "早" });
   assert.match(sink.headers["Content-Type"], /^text\/event-stream/);
   const finalFrame = once(sink, "frame");
@@ -127,6 +178,38 @@ test("Ignis sends a text delta before upstream completion", { timeout: 3000 }, a
   upstream.close();
   assert.equal((await finalFrame)[0].response.message.content, "早");
   await pending;
+});
+
+test("Ignis serves its native mixed generation endpoint and streams image parts", async (context) => {
+  const config = structuredClone(settings);
+  config.providers[0].apiType = "gemini-generate-content";
+  config.providers[0].models[0].imageOutput = true;
+  const { request } = await harness(context, config);
+  const data = "aW1hZ2U=";
+  const upstream = { responseId: "g", candidates: [{ content: {
+    parts: [{ text: "First" }, { inlineData: { mimeType: "image/png", data } }]
+  }, finishReason: "STOP" }] };
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers["x-goog-api-key"], providerKey);
+    return url.endsWith("?alt=sse") ? new Response(`data: ${JSON.stringify(upstream)}\n\n`) : Response.json(upstream);
+  });
+  const body = { input: "Draw a circle and describe it", outputModalities: ["text", "image"] };
+  const result = await request("POST /generate", { body });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.content.map(({ type }) => type), ["text", "image"]);
+  const frames = [];
+  const sink = Object.assign(new EventEmitter(), {
+    flushHeaders() { this.headersSent = true; },
+    write(frame) { frames.push(JSON.parse(frame.slice(5))); return true; },
+    end() {}
+  });
+  await request("POST /generate/stream", { body, sink });
+  assert.deepEqual(frames.map(({ type }) => type), ["text_delta", "content_part", "done"]);
+  assert.deepEqual(frames.at(-1).response, result.body);
+  frames.length = 0;
+  await request("POST /image/stream", { body: { prompt: "Draw a circle" }, sink });
+  assert.deepEqual(frames.map(({ type }) => type), ["content_part", "done"]);
+  assert.deepEqual(frames.at(-1).response.content, [frames[0].part]);
 });
 
 test("the companion shares one llm object, with list, chat and an async stream", async () => {
@@ -152,14 +235,27 @@ test("the companion shares one llm object, with list, chat and an async stream",
   let llm;
   workspace.emit("modora:llm", (value) => { llm = value; });
   workspace.emit("modora:llm", (value) => assert.equal(value, llm));
+  assert.equal(llm.stream, undefined);
   const options = { messages: [{ role: "user", content: "hello" }] };
   assert.deepEqual(await llm.list(), []);
   assert.equal((await llm.chat(options)).message.content, "hi");
-  const stream = llm.stream(options);
+  await llm.image({ prompt: "Draw a circle" });
+  const imageStream = llm.imageStream({ prompt: "Draw a circle" });
+  await imageStream.next();
+  await imageStream.return();
+  await llm.generate({ input: "hello" });
+  const generation = llm.generateStream({ input: "hello" });
+  assert.equal((await generation.next()).value.text, "hi");
+  assert.equal((await generation.next()).value.type, "done");
+  assert.equal((await generation.next()).done, true);
+  const stream = llm.chatStream(options);
   assert.equal((await stream.next()).value.text, "hi");
   assert.equal((await stream.next()).value.type, "done");
   assert.equal((await stream.next()).done, true);
-  assert.deepEqual(calls.map(({ url }) => url), ["/api/ext/modora/models", "/api/ext/modora/chat", "/api/ext/modora/stream"]);
+  assert.deepEqual(calls.map(({ url }) => url), [
+    "/api/ext/modora/models", "/api/ext/modora/chat", "/api/ext/modora/image", "/api/ext/modora/image/stream",
+    "/api/ext/modora/generate", "/api/ext/modora/generate/stream", "/api/ext/modora/chat/stream"
+  ]);
   assert.ok(calls.every(({ options }) => !options.headers?.["X-Modora-Token"]));
   plugin.onunload();
   await assert.rejects(llm.list(), { code: "RUNTIME_UNAVAILABLE" });

@@ -1,8 +1,10 @@
-import { availableModels, sameTarget } from "../../../core/model-resolver.js";
-import { ANTHROPIC, isAnthropic, OPENAI } from "../../../core/provider-connection.js";
+import { availableModels, modelCapabilities, sameTarget } from "../../../core/model-resolver.js";
+import { isAnthropic } from "../../../core/provider-connection.js";
+import { ANTHROPIC, GEMINI, IMAGES, OPENAI, RESPONSES, TASK_DEFAULTS } from "../../../core/protocols.js";
 import { FILE_SCOPE } from "../site-scope.js";
 
 export const TIERS = [["low", "低"], ["medium", "中"], ["high", "高"], ["xhigh", "最高"]];
+const generationSlots = [["image", "图片生成"], ["generate", "通用生成"]];
 
 export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) =>
@@ -30,19 +32,24 @@ export function tabs(config, activeTab) {
 }
 
 export function assignments(config) {
-  const models = availableModels(config);
+  const available = availableModels(config);
   return `<div class="intro between panel-heading">
     <div><h1>模型分配</h1><p class="sub">未分配的档位使用最近的已配置档位，等距优先较低档。</p></div>
     ${button("＋ 添加模型", "add", "primary")}
   </div>
-  <div class="assignments">${[["default", "Auto"], ...TIERS].map(([slot, label]) => {
+  <div class="assignments">${[["default", "Auto"], ...TIERS, ...generationSlots].map(([slot, label]) => {
+    const task = TASK_DEFAULTS.includes(slot) ? slot : "chat";
+    const models = available.filter(({ provider, model }) =>
+      modelCapabilities(model, model.apiType || provider.apiType).tasks.includes(task));
     const auto = slot === "default";
-    const title = auto ? label : `${label}档`;
+    const defaults = auto || task !== "chat";
+    const title = defaults ? label : `${label}档`;
+    const current = task === "chat" ? config.slots[slot] : config.taskDefaults?.[task];
     const options = models.map(({ provider, model, target }) =>
-      `<option value="${escapeHtml(JSON.stringify(target))}" ${sameTarget(config.slots[slot], target) ? "selected" : ""}>
+      `<option value="${escapeHtml(JSON.stringify(target))}" ${sameTarget(current, target) ? "selected" : ""}>
         ${escapeHtml(`${provider.name} / ${model.name}`)}</option>`).join("");
-    const placeholder = models.length ? (auto ? "" : '<option value="">未指定</option>') : "<option>没有可用模型</option>";
-    return `<label class="assignment"><span><strong>${title}</strong><small>${auto ? "网页未指定模型时使用" : slot}</small></span>
+    const placeholder = models.length ? (auto ? "" : '<option value="">未指定</option>') : '<option value="">没有可用模型</option>';
+    return `<label class="assignment"><span><strong>${title}</strong><small>${defaults ? "网页未指定模型时优先使用" : slot}</small></span>
       <select data-assignment="${slot}" aria-label="${title} 模型" ${models.length ? "" : "disabled"}>${placeholder}${options}</select></label>`;
   }).join("")}</div>`;
 }
@@ -83,13 +90,13 @@ export function providerPanel(config, provider, models, search, selected, refres
 }
 
 function modelRow(config, provider, model, selected) {
-  const chips = [["default", "Auto"], ...TIERS].filter(([slot]) =>
-    sameTarget(config.slots[slot], { providerId: provider.id, modelId: model.id }))
-    .map(([slot, label]) => `<span class="tier-chip">${label}${slot === "default" ? "" : "档"}</span>`).join("");
+  const chips = [["default", "Auto"], ...TIERS, ...generationSlots].filter(([slot]) =>
+    sameTarget(TASK_DEFAULTS.includes(slot) ? config.taskDefaults?.[slot] : config.slots[slot], { providerId: provider.id, modelId: model.id }))
+    .map(([slot, label]) => `<span class="tier-chip">${label}${slot === "default" || TASK_DEFAULTS.includes(slot) ? "" : "档"}</span>`).join("");
   const name = escapeHtml(model.name);
   const key = escapeHtml(model.id);
   const pick = selected ? `<label class="pick"><input type="checkbox" data-pick="${key}" aria-label="选中 ${name}"></label>` : "";
-  const title = selected || provider.autoRefresh ? `<strong>${name}</strong>`
+  const title = selected ? `<strong>${name}</strong>`
     : button(model.name, "model-edit", "text-button", `data-model-id="${key}"`);
   const initials = escapeHtml(Array.from(provider.name)[0] || "");
   return `<div class="ledger-row">${pick}<div class="row model-info">
@@ -118,6 +125,8 @@ export function providerForm(provider, hasKey) {
     <label class="field">接口协议<select name="apiType">
       <option value="${OPENAI}">OpenAI 兼容</option>
       <option value="${ANTHROPIC}" ${isAnthropic(provider?.apiType) ? "selected" : ""}>Anthropic Messages</option>
+      <option value="${RESPONSES}" ${provider?.apiType === RESPONSES ? "selected" : ""}>OpenAI Responses</option>
+      <option value="${GEMINI}" ${provider?.apiType === GEMINI ? "selected" : ""}>Google Gemini</option>
     </select></label>
     <label class="field">API 基础地址<input type="url" required name="endpoint" value="${escapeHtml(defaultUrl)}" aria-describedby="endpoint-hint">
       <small id="endpoint-hint"></small></label>
@@ -151,8 +160,15 @@ export function modelForm(providers, provider, model) {
       <summary>更多选项</summary>
       <label class="field">显示名称<input name="nickname" value="${escapeHtml(model?.name || "")}" placeholder="默认使用模型 ID"></label>
       <label class="field">接口地址覆盖<input name="override" inputmode="url" value="${escapeHtml(model?.url || "")}" placeholder="留空以继承服务商地址"></label>
+      <label class="field">模型接口<select name="modelApiType">
+        <option value="">继承服务商协议</option>
+        <option value="${IMAGES}" ${model?.apiType === IMAGES ? "selected" : ""}>OpenAI Images（GPT Image）</option>
+        <option value="${RESPONSES}" ${model?.apiType === RESPONSES ? "selected" : ""}>OpenAI Responses</option>
+        <option value="${GEMINI}" ${model?.apiType === GEMINI ? "selected" : ""}>Google Gemini</option>
+      </select></label>
       <label class="check"><input type="checkbox" name="tools" ${model?.toolCalling ? "checked" : ""}>工具调用</label>
       <label class="check"><input type="checkbox" name="vision" ${model?.vision ? "checked" : ""}>图像输入</label>
+      <label class="check"><input type="checkbox" name="imageOutput" ${model?.imageOutput ? "checked" : ""}>图像输出（Responses 或 Gemini）</label>
     </details>${test}
     <p class="error" role="alert"></p>
     <div class="actions">${button("取消", "close")}<button class="primary" type="submit">${model ? "保存模型" : "添加模型"}</button></div>

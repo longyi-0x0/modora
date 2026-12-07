@@ -37,7 +37,7 @@ test("Codex appears only for authorized pages and requires an explicit selection
     { code: "MODEL_NOT_FOUND" });
   await assert.rejects(runtime.handleRequest({ ...request, options: { ...request.options, tools: [{ name: "lookup" }] } }, site),
     { code: "UNSUPPORTED_FEATURE" });
-  const result = await runtime.handleRequest({ ...request, type: "stream" }, site);
+  const result = await runtime.handleRequest({ ...request, type: "chatStream" }, site);
   assert.equal(invocations.length, 1);
   assert.match(invocations[0].prompt, /Remember two.*Okay.*What number\?/);
   assert.equal(invocations[0].modelId, "default");

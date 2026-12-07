@@ -101,12 +101,19 @@
         提示词
         <textarea id="prompt" rows="4" placeholder="输入问题…">用一句话介绍系统思维。</textarea>
       </label>
+      <label>
+        图片（可选）
+        <input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+      </label>
       <div class="actions">
         <button id="chat" type="button">Chat</button>
-        <button id="stream" type="button" class="secondary">Stream</button>
+        <button id="chat-stream" type="button" class="secondary">流式对话</button>
+        <button id="generate-image" type="button" class="secondary">生成或编辑图片</button>
+        <button id="generate-mixed" type="button" class="secondary">生成图文</button>
         <button id="refresh" type="button" class="ghost">刷新模型列表</button>
       </div>
       <pre id="output" aria-live="polite">等待调用…</pre>
+      <div id="images"></div>
       <p id="status" class="status"></p>
     </section>
   </main>
@@ -116,6 +123,7 @@
     const output = $("output");
     const status = $("status");
     const modelSelect = $("model");
+    const images = $("images");
 
     function selectedModel() {
       const value = modelSelect.value;
@@ -151,6 +159,25 @@
       return error?.message || String(error);
     }
 
+    async function inputImage() {
+      const file = $("image").files[0];
+      if (!file) return undefined;
+      if (file.size > 10 * 1024 * 1024) throw new Error("请选择小于 10 MiB 的图片。");
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      return { type: "image", mimeType: file.type, data };
+    }
+
+    async function messages() {
+      const text = $("prompt").value.trim();
+      const image = await inputImage();
+      return [{ role: "user", content: image ? [{ type: "text", text }, image] : text }];
+    }
+
     async function refreshModels() {
       try {
         const llm = ensureLlm();
@@ -158,15 +185,13 @@
         const slotOptions = ["default", "low", "medium", "high", "xhigh"]
           .map((slot) => `<option value="slot:${slot}">Slot · ${slot}</option>`)
           .join("");
-        const modelOptions = providers
-          .flatMap((provider) =>
-            provider.models.map(
-              (model) =>
-                `<option value="${provider.id}/${model.id}">${provider.name} / ${model.name}</option>`
-            )
-          )
-          .join("");
-        modelSelect.innerHTML = `${slotOptions}${modelOptions || ""}`;
+        modelSelect.innerHTML = slotOptions;
+        for (const provider of providers) {
+          for (const model of provider.models) {
+            if (model.capabilities && !model.capabilities.tasks.includes("chat")) continue;
+            modelSelect.add(new Option(`${provider.name} / ${model.name}`, `${provider.id}/${model.id}`));
+          }
+        }
         setStatus(providers.length ? `已加载 ${providers.length} 个 Provider` : "目录为空：请先在扩展里配置模型");
       } catch (error) {
         modelSelect.innerHTML = '<option value="slot:default">Slot · default</option>';
@@ -176,12 +201,13 @@
 
     async function runChat() {
       output.textContent = "";
+      images.replaceChildren();
       setStatus("请求中…");
       try {
         const llm = ensureLlm();
         const result = await llm.chat({
           model: selectedModel(),
-          messages: [{ role: "user", content: $("prompt").value.trim() }]
+          messages: await messages()
         });
         output.textContent = result.message?.content || JSON.stringify(result, null, 2);
         setStatus(`完成 · finishReason=${result.finishReason}`);
@@ -191,14 +217,15 @@
       }
     }
 
-    async function runStream() {
+    async function runChatStream() {
       output.textContent = "";
+      images.replaceChildren();
       setStatus("流式请求中…");
       try {
         const llm = ensureLlm();
-        const stream = await llm.stream({
+        const stream = llm.chatStream({
           model: selectedModel(),
-          messages: [{ role: "user", content: $("prompt").value.trim() }]
+          messages: await messages()
         });
         for await (const chunk of stream) {
           if (chunk.type === "text_delta") output.textContent += chunk.text;
@@ -211,8 +238,61 @@
       }
     }
 
+    async function runImage() {
+      output.textContent = "";
+      images.replaceChildren();
+      setStatus("正在生成图片…");
+      try {
+        const llm = ensureLlm();
+        const image = await inputImage();
+        const result = await llm.image({ prompt: $("prompt").value.trim(), ...(image && { image }) });
+        for (const part of result.content) showImage(part);
+        setStatus("图片生成完成");
+      } catch (error) {
+        setStatus(describeError(error), true);
+      }
+    }
+
+    function showImage(part) {
+      const preview = document.createElement("img");
+      preview.alt = "生成的图片";
+      preview.style.maxWidth = "100%";
+      preview.src = part.url ?? `data:${part.mimeType};base64,${part.data}`;
+      images.append(preview);
+    }
+
+    async function runMixed() {
+      output.textContent = "";
+      images.replaceChildren();
+      setStatus("正在生成图文…");
+      try {
+        const [{ content: input }] = await messages();
+        const stream = ensureLlm().generateStream({ input, outputModalities: ["text", "image"] });
+        let paragraph;
+        for await (const chunk of stream) {
+          if (chunk.type === "text_delta") {
+            if (!paragraph) {
+              paragraph = document.createElement("p");
+              paragraph.style.whiteSpace = "pre-wrap";
+              images.append(paragraph);
+            }
+            paragraph.append(chunk.text);
+          }
+          if (chunk.type === "content_part") {
+            showImage(chunk.part);
+            paragraph = undefined;
+          }
+          if (chunk.type === "done") setStatus(`完成 · finishReason=${chunk.response.finishReason}`);
+        }
+      } catch (error) {
+        setStatus(describeError(error), true);
+      }
+    }
+
     $("chat").addEventListener("click", runChat);
-    $("stream").addEventListener("click", runStream);
+    $("chat-stream").addEventListener("click", runChatStream);
+    $("generate-image").addEventListener("click", runImage);
+    $("generate-mixed").addEventListener("click", runMixed);
     $("refresh").addEventListener("click", refreshModels);
     refreshModels();
   </script>

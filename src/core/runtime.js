@@ -1,8 +1,14 @@
 import { anthropicPayload, normalizeAnthropic } from "./adapters/anthropic-messages.js";
 import { normalizeOpenAi, openAiPayload } from "./adapters/openai-chat-completions.js";
+import { imageRequest, normalizeImages } from "./adapters/openai-images.js";
+import { geminiRequest, normalizeGemini } from "./adapters/gemini.js";
+import { responsesRequest, normalizeResponses } from "./adapters/openai-responses.js";
+import { generationOptions, generationResult, imageOptions, validateChatParts } from "./content.js";
+import { streamGeneration } from "./generation-stream.js";
 import { normalizeConfig } from "./config.js";
 import { publicProviders, resolveModel, runtimeError } from "./model-resolver.js";
 import { isAnthropic, providerHeaders, providerRoute, redactCredential } from "./provider-connection.js";
+import { GEMINI, IMAGES, RESPONSES } from "./protocols.js";
 
 export function createRuntime({
   readConfig, readCredentials, readSettings, ensureEndpointAccess, fetch: fetchProvider, modelSource,
@@ -19,11 +25,38 @@ export function createRuntime({
         throw runtimeError("SITE_NOT_AUTHORIZED", `当前网站未授权: ${origin}`);
       }
       if (message.type === "list") return modelSource ? modelSource.list(origin, context) : publicProviders(config);
-      if (message.type === "chat" || message.type === "stream") {
+      if (["chat", "chatStream", "image", "imageStream", "generate", "generateStream"].includes(message.type)) {
+        const streaming = message.type.endsWith("Stream");
+        const task = streaming ? message.type.slice(0, -"Stream".length) : message.type;
+        const generation = task === "generate" ? generationOptions(message.options) : null;
+        const imageInput = task === "chat" ? validateChatParts(message.options?.messages) :
+          task === "image" ? Boolean(imageOptions(message.options).image) : generation.hasImage;
+        const output = task === "generate" ? generation.outputModalities : [];
         enforceRateLimit(config, origin, requestTimes, siteRequestTimes);
-        if (modelSource) return modelSource.request(message, config.limits, origin, context);
+        if (modelSource) {
+          if (imageInput || task === "image" || output.includes("image")) {
+            throw runtimeError("UNSUPPORTED_FEATURE", "此宿主目前仅支持文本对话。");
+          }
+          if (generation) {
+            const result = await modelSource.request({
+              type: streaming ? "chatStream" : "chat", options: {
+                model: generation.model, maxOutputTokens: generation.maxOutputTokens,
+                messages: [{ role: "user", content: generation.input.map((part) => part.text).join("") }]
+              }
+            }, config.limits, origin, context);
+            return streaming ? { chunks: result.chunks.map(chatGenerationChunk) } : chatGeneration(result);
+          }
+          if (Array.isArray(message.options?.messages) &&
+              message.options.messages.some((entry) => Array.isArray(entry?.content))) {
+            message = { ...message, options: { ...message.options, messages: message.options.messages.map((entry) =>
+              Array.isArray(entry?.content) ? { ...entry, content: entry.content.map((part) => part.text).join("") } : entry) } };
+          }
+          return modelSource.request(message, config.limits, origin, context);
+        }
         const credentials = settings ? settings.credentials : await readCredentials();
-        return requestModel(message, resolveModel(config, message.options?.model), credentials, config.limits, {
+        return requestModel(message, resolveModel(config, message.options?.model, {
+          task, input: imageInput ? "image" : undefined, output, streaming
+        }), credentials, config.limits, {
           ensureEndpointAccess, fetch: fetchProvider, signal: context?.signal, onChunk: context?.onChunk
         });
       }
@@ -35,13 +68,45 @@ export function createRuntime({
 export async function requestModel(message, { provider, model, endpoint }, credentials, limits, {
   ensureEndpointAccess, fetch: fetchProvider, signal, onChunk
 }) {
-  const options = { ...message.options };
+  let options = { ...message.options };
   const apiKey = Object.hasOwn(credentials, provider.id) && credentials[provider.id];
   if (!apiKey) {
     throw runtimeError("PROVIDER_NOT_CONFIGURED", `Provider 未配置 API Key: ${provider.name}`);
   }
   await ensureEndpointAccess(endpoint);
 
+  const apiType = model.apiType || provider.apiType;
+  const anthropic = isAnthropic(apiType);
+  const image = message.type === "image" || message.type === "imageStream";
+  const generic = message.type === "generate" || message.type === "generateStream";
+  const streaming = message.type.endsWith("Stream");
+  const native = apiType === GEMINI || apiType === RESPONSES;
+  if ((!image && !generic && (apiType === IMAGES || native)) ||
+      (image && apiType !== IMAGES && !native) || (streaming && apiType === IMAGES)) {
+    throw runtimeError("UNSUPPORTED_FEATURE", "所选模型接口不支持此任务。");
+  }
+  if (anthropic && options.responseFormat?.type === "json_object") {
+    throw runtimeError("UNSUPPORTED_RESPONSE_FORMAT", "当前模型接口不支持 JSON Object 输出");
+  }
+
+  if (generic) options = generationOptions(options);
+  if (image && native) {
+    imageOptions(options);
+    const { prompt, image: inputImage, size } = options;
+    options = generationOptions({
+      input: [{ type: "text", text: prompt }, ...(inputImage ? [inputImage] : [])],
+      outputModalities: ["image"], size
+    });
+  }
+  if (generic && !native && apiType !== IMAGES) {
+    const content = options.hasImage ? options.input : options.input.map((part) => part.text).join("");
+    options = { ...options, messages: [{ role: "user", content }] };
+  }
+  if (generic && apiType === IMAGES) {
+    const images = options.input.filter((part) => part.type === "image");
+    if (images.length > 1) throw runtimeError("UNSUPPORTED_FEATURE", "此图片接口目前支持单张参考图。");
+    options = { ...options, prompt: options.input.filter((part) => part.type === "text").map((part) => part.text).join("\n"), image: images[0] };
+  }
   const maxOutput = Number(limits.maxOutputTokens) || 8192;
   if (Number.isFinite(options.maxOutputTokens) && options.maxOutputTokens > maxOutput) {
     options.maxOutputTokens = maxOutput;
@@ -52,22 +117,43 @@ export async function requestModel(message, { provider, model, endpoint }, crede
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
   try {
-    const anthropic = isAnthropic(provider.apiType);
-    const url = providerRoute(endpoint, anthropic ? "messages" : "chat/completions", provider.apiType, {
-      legacy: Boolean(model.url)
-    });
-    const response = await fetchProvider(url.href, {
-      method: "POST", signal: requestSignal, redirect: "error",
-      headers: { "Content-Type": "application/json", ...providerHeaders(provider.apiType, apiKey) },
+    const request = apiType === IMAGES ? imageRequest(options, model) : apiType === GEMINI ?
+      geminiRequest(options, model, streaming) : apiType === RESPONSES ? responsesRequest(options, model, streaming) : {
+      path: anthropic ? "messages" : "chat/completions",
+      contentType: "application/json",
       body: JSON.stringify({
         ...(anthropic ? anthropicPayload(options, model) : openAiPayload(options, model)),
-        stream: message.type === "stream"
+        stream: streaming
       })
+    };
+    const url = providerRoute(endpoint, request.path, apiType, {
+      legacy: Boolean(model.url)
+    });
+    if (apiType === GEMINI && streaming) url.searchParams.set("alt", "sse");
+    const response = await fetchProvider(url.href, {
+      method: "POST", signal: requestSignal, redirect: "error",
+      headers: { ...(request.contentType && { "Content-Type": request.contentType }), ...providerHeaders(apiType, apiKey) },
+      body: request.body
     });
     if (!response.ok) throw await providerResponseError(response);
-    if (message.type === "chat") {
+    if (native) {
+      if (streaming) return await streamGeneration(response, apiType, options.outputModalities, onChunk);
+      const result = apiType === GEMINI ? normalizeGemini(await response.json()) : normalizeResponses(await response.json());
+      return generationResult(result, options.outputModalities);
+    }
+    if (apiType === IMAGES) {
+      const result = normalizeImages(await response.json());
+      return generic ? generationResult(result, options.outputModalities) : result;
+    }
+    if (!streaming) {
       const body = await response.json();
-      return anthropic ? normalizeAnthropic(body) : normalizeOpenAi(body);
+      const result = anthropic ? normalizeAnthropic(body) : normalizeOpenAi(body);
+      return generic ? chatGeneration(result) : result;
+    }
+    if (generic) {
+      const result = await streamResponse(response, anthropic ? parseAnthropicEvent : parseOpenAiEvent,
+        onChunk && ((chunk) => onChunk(chatGenerationChunk(chunk))));
+      return onChunk ? result : { chunks: result.chunks.map(chatGenerationChunk) };
     }
     return await streamResponse(response, anthropic ? parseAnthropicEvent : parseOpenAiEvent, onChunk);
   } catch (error) {
@@ -78,6 +164,17 @@ export async function requestModel(message, { provider, model, endpoint }, crede
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function chatGeneration(response) {
+  return generationResult({
+    id: response.id, finishReason: response.finishReason,
+    content: response.message?.content ? [{ type: "text", text: response.message.content }] : []
+  }, ["text"]);
+}
+
+function chatGenerationChunk(chunk) {
+  return chunk.type === "done" ? { type: "done", response: chatGeneration(chunk.response) } : chunk;
 }
 
 async function streamResponse(response, parseEvent, onChunk) {

@@ -128,12 +128,16 @@ xhigh    → Provider C / Model 4
 window.llm
 ```
 
-第一版只公开三个 API：
+当前公开 API：
 
 | API | 职责 |
 |---|---|
 | `llm.chat()` | 普通模型调用 |
-| `llm.stream()` | 流式模型调用 |
+| `llm.chatStream()` | 流式对话 |
+| `llm.image()` | 图片生成与编辑，返回有类型的内容数组 |
+| `llm.imageStream()` | 流式图片生成与编辑 |
+| `llm.generate()` | 一次性返回文字、图片或混合内容 |
+| `llm.generateStream()` | 逐段接收生成的内容 |
 | `llm.list()` | 获取已配置的 Provider 和 Model 目录 |
 
 不提供 `llm.get()`，也不设置 `llm.models` 命名空间。
@@ -239,7 +243,7 @@ interface ChatResponse {
 
 响应不包含 API Key、认证头或 Slot 到实际模型的内部映射。Provider 的原始响应由 Adapter 转换为统一结构。
 
-## 3.3 `llm.stream(options)`
+## 3.3 `llm.chatStream(options)`
 
 流式调用与 `chat()` 使用相同的参数结构。返回一个可异步迭代的流。
 
@@ -262,7 +266,7 @@ type StreamChunk =
 示例：
 
 ```javascript
-const stream = await llm.stream({
+const stream = llm.chatStream({
   model: "high",
   messages: [
     { role: "user", content: "解释系统思维" }
@@ -302,6 +306,13 @@ interface ModelInfo {
   name: string;
   toolCalling: boolean;
   vision: boolean;
+  capabilities: {
+    tasks: Array<"chat" | "image" | "generate">;
+    input: Array<"text" | "image">;
+    output: Array<"text" | "image">;
+    outputCombinations?: Array<Array<"text" | "image">>;
+    streaming: boolean;
+  };
   maxInputTokens?: number;
   maxOutputTokens?: number;
 }
@@ -386,13 +397,17 @@ await llm.chat({
 
 ## 4.1 Message
 
-第一版文本消息类型：
+聊天消息类型：
 
 ```typescript
 type Message =
   | {
-      role: "system" | "user";
+      role: "system";
       content: string;
+    }
+  | {
+      role: "user";
+      content: string | ContentPart[];
     }
   | {
       role: "assistant";
@@ -407,7 +422,67 @@ type Message =
     };
 ```
 
-多模态消息格式应在后续接口版本中统一定义，不能仅因为模型目录中 `vision` 为 `true` 就假设第一版已支持图片数据传输。
+当前支持的内容块：
+
+```typescript
+type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mimeType: string; data: string };
+```
+
+`data` 是不含 data URL 前缀的 Base64。OpenAI Chat Completions 和 Anthropic Messages 的图像输入支持 PNG、JPEG、WebP、GIF（具体格式受模型限制）。请求中的 Base64 图像数据合计最多 14 MiB。旧的文本消息仍可直接使用字符串。
+
+模型目录中的 `capabilities` 对象声明 `tasks`、`input`、`output`、`streaming`。运行时在自动选择对话模型时会筛选图像输入能力。显式指定不支持任务或输入的模型会收到 `UNSUPPORTED_FEATURE`。
+
+## 4.1.1 图片生成
+
+```typescript
+type ImageOptions = {
+  model?: ModelSelector;
+  prompt: string;
+  size?: "auto" | "1024x1024" | "1024x1536" | "1536x1024";
+  image?: Extract<ContentPart, { type: "image" }>;
+};
+
+type ImageResult = {
+  id: string;
+  content: Array<Extract<ContentPart, { type: "image" }> | { type: "image"; url: string }>;
+};
+```
+
+`llm.image(options)` 返回 Promise，传入 `image` 时使用图片编辑接口。支持 GPT Image 的模型配置 `apiType: "openai-images"`，凭据与基础地址沿用 Provider。默认模型由 `taskDefaults.image` 指定，未指定时使用第一个已启用且支持生图的模型。
+
+`llm.imageStream(options)` 使用相同的参数，通过异步迭代返回图片 `content_part` 和 `done`。选用具备流式图片输出能力的 Gemini 或 OpenAI Responses 模型时可用，`done.response` 使用下节定义的 `GenerateResult` 格式。
+
+## 4.1.2 通用生成
+
+```typescript
+type GenerateOptions = {
+  model?: "default" | "auto" | ModelReference;
+  input: string | ContentPart[];
+  outputModalities?: Array<"text" | "image">;
+  maxOutputTokens?: number;
+};
+
+type GenerateResult = {
+  id: string;
+  content: Array<ContentPart | { type: "image"; url: string }>;
+  finishReason: "stop" | "length" | "content_filter" | "other";
+};
+
+type GenerateEvent =
+  | { type: "text_delta"; text: string }
+  | { type: "content_part"; part: Extract<ContentPart, { type: "image" }> }
+  | { type: "done"; response: GenerateResult };
+```
+
+省略 `outputModalities` 时请求文字。调用方按返回的 `content` 顺序渲染，并检查 `finishReason`。供应商实际返回的内容受生成结果和过滤策略影响。
+
+`llm.generateStream(options)` 返回异步可迭代对象。浏览器扩展通过网页桥接逐段交付事件，Ignis 使用 SSE。中途停止浏览器扩展或 Ignis 的流式迭代会取消对应请求。OpenAI Images 只支持完整结果。VS Code 和 Codex CLI 只提供文字生成。
+
+路由按请求的输出组合和输入模态选择模型。优先选取 `taskDefaults.generate` 中配置的兼容模型，随后按单一图片或文字请求尝试对应的默认模型，再从模型目录匹配。显式指定的模型缺少能力时返回 `UNSUPPORTED_FEATURE`。
+
+OpenAI Responses 和 Gemini 模型需要设置 `imageOutput: true` 才能路由图片生成。Gemini 图片模型的目录项声明图片及图文组合，Gemini 的 `llm.image()` 尺寸映射为对应的宽高比。旧有 Chat Completions、Anthropic 和 OpenAI Images 模型可按各自能力处理单一输出模态。
 
 ## 4.2 Tool Definition
 
@@ -706,14 +781,17 @@ const result = await llm.chat({
 
 Adapter 负责将统一请求转换为具体供应商协议，并将供应商响应转换为统一格式。
 
-建议第一版优先支持：
+当前支持：
 
 - OpenAI Chat Completions 兼容协议。
 - Anthropic Messages 协议。
+- OpenAI Images 协议（GPT Image）。
+- OpenAI Responses 协议。
+- Google Gemini GenerateContent 协议。
 
 后续根据实际需要扩展其他协议。
 
-`vendor` 与 `apiType` 共同决定使用哪个 Adapter。自定义 Endpoint 只是用户自定义服务地址，不意味着可以自动兼容所有 API 协议。
+`apiType` 决定使用哪个 Adapter，模型可通过 `model.apiType` 覆盖 Provider 的默认协议。自定义 Endpoint 需要使用对应的兼容协议。
 
 ## 7.2 Endpoint 约定
 
@@ -743,7 +821,7 @@ Adapter 负责将统一请求转换为具体供应商协议，并将供应商响
 ```javascript
 window.llm = {
   chat,
-  stream,
+  chatStream,
   list
 };
 ```
@@ -855,7 +933,7 @@ Modora 不作为模型请求的云端代理。网页消息经扩展转发后，�
 
 # 10. 错误处理
 
-所有公开 API 使用 Promise。失败时 Reject 一个统一错误对象：
+`chat()`、`image()`、`generate()` 和 `list()` 返回 Promise。流式方法返回异步可迭代对象。失败时，Promise 拒绝或异步迭代抛出统一的错误对象。
 
 ```typescript
 interface LLMError extends Error {
@@ -954,7 +1032,7 @@ xhigh    [ DeepSeek / Reasoner       ▼ ]
 - Content Script Bridge。
 - 扩展后台与共享请求运行时。
 - `llm.chat()`。
-- `llm.stream()`。
+- `llm.chatStream()`。
 - `llm.list()`。
 - Provider 管理。
 - Model 管理。
@@ -1020,7 +1098,7 @@ Modora/
 | 技术定位 | Browser LLM Runtime |
 | 产品形态 | 共享核心 / Manifest V3 浏览器扩展宿主 |
 | 网页全局对象 | `window.llm` |
-| 公开 API | `chat()`、`stream()`、`list()` |
+| 公开 API | `chat()`、`chatStream()`、`image()`、`imageStream()`、`generate()`、`generateStream()`、`list()` |
 | 不提供的 API | `get()`、`models.list()` 等额外命名空间 |
 | Provider 配置 | Provider 数组，每个 Provider 内嵌 Models 数组 |
 | Provider 职责 | Vendor、API Key、API Type 等供应商级配置 |
@@ -1099,7 +1177,7 @@ const highResult = await llm.chat({
 });
 
 // 6. 流式调用
-const stream = await llm.stream({
+const stream = llm.chatStream({
   model: selectedModel,
   messages
 });

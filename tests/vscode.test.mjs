@@ -60,7 +60,7 @@ test("VS Code uses the live model catalog directly for any supported page", asyn
   assert.equal((await runtime.handleRequest({ type: "chat", options }, origin)).message.content, "Auto model");
   assert.equal((await runtime.handleRequest({ type: "chat", options }, "https://example.com")).message.content, "Auto model");
   const schema = { type: "object" };
-  const stream = await runtime.handleRequest({ type: "stream", options: {
+  const stream = await runtime.handleRequest({ type: "chatStream", options: {
     ...options, model: ref, toolChoice: "required", tools: [{ name: "lookup", description: "Look up", parameters: schema }]
   } }, origin);
   assert.deepEqual(requests.at(-1).options.tools[0].inputSchema, schema);

@@ -2,7 +2,7 @@ import { pageScope } from "./site-scope.js";
 
 const world = "modora-extension";
 const binding = "modoraSendRequest";
-const requestTypes = new Set(["list", "chat", "stream"]);
+const requestTypes = new Set(["list", "chat", "chatStream", "image", "imageStream", "generate", "generateStream"]);
 
 export async function connectBrowserTab(tab, pageSource, runtime) {
   const session = await tab.startCDPSession();

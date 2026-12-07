@@ -6,8 +6,17 @@
   let heartbeat;
 
   function respond(result) {
+    if (!pending.has(result.requestId)) return;
+    if (result.chunk) {
+      window.postMessage({ source: "modora", target: "modora-page", ...result }, "*");
+      return;
+    }
     pending.delete(result.requestId);
     window.postMessage({ source: "modora", target: "modora-page", ...result }, "*");
+    closeIdlePort();
+  }
+
+  function closeIdlePort() {
     if (!pending.size && port) port.disconnect();
     if (!pending.size) {
       port = null;
@@ -38,7 +47,15 @@
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (event.source !== window || data?.source !== "modora-page" ||
-        typeof data.requestId !== "string" || !["list", "chat", "stream"].includes(data.type)) return;
+        typeof data.requestId !== "string") return;
+    if (data.type === "cancel") {
+      if (!pending.delete(data.requestId)) return;
+      try { port?.postMessage({ type: "cancel", requestId: data.requestId }); } catch {}
+      closeIdlePort();
+      return;
+    }
+    if (!["list", "chat", "chatStream", "image", "imageStream", "generate", "generateStream"].includes(data.type) ||
+        pending.has(data.requestId)) return;
     pending.add(data.requestId);
     try {
       port ??= connect();

@@ -1,7 +1,7 @@
 import { runtimeError } from "./model-resolver.js";
+import { ANTHROPIC, GEMINI, IMAGES, OPENAI, RESPONSES } from "./protocols.js";
 
-export const OPENAI = "chat-completions";
-export const ANTHROPIC = "anthropic-messages";
+export { ANTHROPIC, OPENAI };
 
 export function endpointUrl(value) {
   try {
@@ -19,11 +19,13 @@ export function providerVendor(url) {
   return ({
     "api.openai.com": "openai",
     "api.anthropic.com": "anthropic",
-    "api.deepseek.com": "deepseek"
+    "api.deepseek.com": "deepseek",
+    "generativelanguage.googleapis.com": "google"
   })[new URL(url).hostname] || "customendpoint";
 }
 
 export function providerHeaders(apiType, key) {
+  if (apiType === GEMINI) return { "x-goog-api-key": key };
   return isAnthropic(apiType)
     ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
     : { Authorization: `Bearer ${key}` };
@@ -32,7 +34,13 @@ export function providerHeaders(apiType, key) {
 export function providerRoute(endpoint, path, apiType, { catalog = false, legacy = false } = {}) {
   const url = endpointUrl(endpoint);
   let base = url.pathname.replace(/\/+$/, "");
-  if (catalog) base = base.replace(/\/(?:chat\/completions|messages)$/, "");
+  if (catalog || [IMAGES, RESPONSES, GEMINI].includes(apiType)) {
+    base = base.replace(/\/(?:chat\/completions|messages|images\/(?:generations|edits)|responses|models\/[^/]+:(?:streamGenerateContent|generateContent))$/, "");
+  }
+  if (apiType === GEMINI) {
+    base = base.replace(/\/models$/, "");
+    if (!base) base = "/v1beta";
+  }
   if (!legacy && !base && (isAnthropic(apiType) || url.hostname === "api.openai.com")) base = "/v1";
   if (!base.endsWith(`/${path}`)) base += `/${path}`;
   url.pathname = base;
@@ -60,21 +68,29 @@ export async function fetchModelCatalog({ endpoint, apiType, apiKey, ensureEndpo
       });
       if (!response.ok) throw catalogError(response.status);
       const body = await response.json().catch(() => null);
-      if (!Array.isArray(body?.data)) throw catalogError(404);
-      for (const item of body.data) {
-        const id = typeof item?.id === "string" ? item.id.trim() : "";
+      const entries = apiType === GEMINI ? body?.models : body?.data;
+      if (!Array.isArray(entries)) throw catalogError(404);
+      for (const item of entries) {
+        if (apiType === GEMINI &&
+            (!Array.isArray(item?.supportedGenerationMethods) || !item.supportedGenerationMethods.includes("generateContent"))) continue;
+        const rawId = apiType === GEMINI ? item?.name : item?.id;
+        const id = typeof rawId === "string" ? (apiType === GEMINI ? rawId.replace(/^models\//, "") : rawId).trim() : "";
         if (!id || models.has(id)) continue;
+        const name = apiType === GEMINI ? item.displayName : item.display_name;
         models.set(id, {
-          id, name: typeof item.display_name === "string" && item.display_name.trim() ? item.display_name.trim() : id,
-          toolCalling: item.toolCalling === true, vision: item.vision === true
+          id, name: typeof name === "string" && name.trim() ? name : id,
+          toolCalling: item.toolCalling === true, vision: item.vision === true,
+          ...(Number.isFinite(item.inputTokenLimit) ? { maxInputTokens: item.inputTokenLimit } : {}),
+          ...(Number.isFinite(item.outputTokenLimit) ? { maxOutputTokens: item.outputTokenLimit } : {})
         });
       }
-      if (!isAnthropic(apiType) || !body.has_more) break;
-      if (typeof body.last_id !== "string" || !body.last_id || cursors.has(body.last_id)) {
+      const cursor = apiType === GEMINI ? body.nextPageToken : isAnthropic(apiType) && body.has_more ? body.last_id : undefined;
+      if (!cursor && !(isAnthropic(apiType) && body.has_more)) break;
+      if (typeof cursor !== "string" || !cursor || cursors.has(cursor)) {
         throw runtimeError("PROVIDER_ERROR", "服务商返回的模型目录分页无效。");
       }
-      cursors.add(body.last_id);
-      url.searchParams.set("after_id", body.last_id);
+      cursors.add(cursor);
+      url.searchParams.set(apiType === GEMINI ? "pageToken" : "after_id", cursor);
     }
     return Array.from(models.values());
   } catch (error) {
