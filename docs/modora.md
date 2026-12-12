@@ -1202,3 +1202,9 @@ for await (const chunk of stream) {
 7. **网页控制 Agent，插件控制模型访问。**
 
 Modora 的目标，是让开发者只要会编写网页 JavaScript，就能够以极低的基础设施成本构建和验证 AI 应用原型。
+
+### AI Kit 协议核心
+
+AI Kit 可以锁定 Modora 的 Git 提交，在服务端构建中导入 `src/core/invocation-plan.js`、`src/core/extended-chat.js` 与 `src/core/provider-usage.js`。这些模块提供模型能力匹配、厂商负载转换、流式工具调用拼装、原生工具续传与用量观测。调用方提供模型目录、会话消息和传输回调，自己负责业务工具和任务持久化。
+
+`extendedChatVersion` 标识这组调用契约的版本。浏览器、VS Code 和 Ignis 的现有独立入口可继续使用当前核心 API。
